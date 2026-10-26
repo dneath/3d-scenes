@@ -1,0 +1,181 @@
+// The stage: a letterboxed artboard at the export aspect, framed by
+// registration marks, with the camera bar above and the contact sheet below.
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { useStore } from '../state/store';
+import { aspectRatio } from '../state/doc';
+import { bool, str } from '../state/params';
+import { GENERATORS } from '../generators';
+import { intakeFile } from '../lib/intake';
+import { SceneContents } from './SceneContents';
+import { Lighting } from './Lighting';
+import { Atmosphere } from './Atmosphere';
+import { Effects } from './Effects';
+import { CameraRig } from './CameraRig';
+import { Capture } from './Capture';
+import { bridge, type CameraView } from './bridge';
+import { ContactSheet } from '../ui/ContactSheet';
+import { IconFrame, IconGuides, IconPin, IconTurntable } from '../ui/icons';
+import styles from './Viewport.module.css';
+
+const QUALITY_DPR: Record<string, number> = { draft: 1, balanced: 1.5, crisp: 2 };
+
+export function Viewport() {
+  const view = useStore((s) => s.doc.view);
+  const seed = useStore((s) => s.doc.seed);
+  const generator = useStore((s) => s.doc.generator);
+  const transparent = useStore((s) => s.doc.background.type === 'transparent');
+  const grainAnimated = useStore((s) => bool(s.doc.effects, 'grainAnimate') && Number(s.doc.effects.grain) > 0);
+  const setParam = useStore((s) => s.setParam);
+  const aspect = aspectRatio(str(view, 'aspect', '16:9'));
+
+  const area = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 800, h: 450 });
+  const [guides, setGuides] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const fit = () => {
+      const pad = 28;
+      const aw = Math.max(80, el.clientWidth - pad * 2);
+      const ah = Math.max(80, el.clientHeight - pad * 2);
+      const w = Math.min(aw, ah * aspect);
+      setBox({ w: Math.floor(w), h: Math.floor(w / aspect) });
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [aspect]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === 'g' && !e.metaKey && !e.ctrlKey) setGuides((g) => !g);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[str(view, 'quality', 'balanced')] ?? 1.5);
+  const loop = bool(view, 'turntable') || grainAnimated ? 'always' : 'demand';
+
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) await intakeFile(file);
+  };
+
+  const views: [CameraView, string][] = [
+    ['front', 'Front'],
+    ['three-quarter', '45°'],
+    ['top', 'Top'],
+    ['low', 'Low'],
+  ];
+
+  return (
+    <section
+      className={styles.stage}
+      aria-label="Viewport"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false);
+      }}
+      onDrop={onDrop}
+    >
+      <div className={styles.cameraBar} role="toolbar" aria-label="Camera">
+        <button type="button" className={styles.tool} onClick={() => bridge.frame()} title="Frame the composition (F)">
+          <IconFrame /> <span>Frame</span>
+        </button>
+        <div className={styles.viewGroup} role="group" aria-label="Camera views">
+          {views.map(([v, label]) => (
+            <button key={v} type="button" className={styles.viewBtn} onClick={() => bridge.setView(v)} title={`${label} view`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={styles.tool}
+          aria-pressed={bool(view, 'turntable')}
+          onClick={() => setParam('view', 'turntable', !bool(view, 'turntable'))}
+          title="Turntable (T)"
+        >
+          <IconTurntable /> <span>Turntable</span>
+        </button>
+        <button type="button" className={styles.tool} aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Thirds guides (G)">
+          <IconGuides /> <span>Guides</span>
+        </button>
+        <span className={styles.spacer} />
+        <button
+          type="button"
+          className={styles.tool}
+          onClick={() => useStore.getState().pin()}
+          title="Pin this frame to the contact sheet (P)"
+        >
+          <IconPin /> <span>Pin frame</span>
+        </button>
+      </div>
+
+      <div className={styles.area} ref={area}>
+        <div className={styles.artboard} style={{ width: box.w, height: box.h }} data-transparent={transparent || undefined}>
+          <Canvas
+            className={styles.canvas}
+            dpr={dpr}
+            frameloop={loop}
+            shadows="percentage"
+            flat
+            camera={{ fov: 32, position: [0, 1, 15], near: 0.1, far: 400 }}
+            gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}
+          >
+            <Capture />
+            <CameraRig />
+            <Lighting />
+            <Atmosphere />
+            <SceneContents />
+            <Effects />
+          </Canvas>
+          <Marks guides={guides} />
+        </div>
+        {dragging ? (
+          <div className={styles.dropOverlay}>
+            <p>Drop an SVG to extrude it, a 3D model (GLB, OBJ, STL, PLY, FBX) to restyle it, an image for the backdrop, or a saved look (.json)</p>
+          </div>
+        ) : null}
+      </div>
+
+      <div className={styles.caption}>
+        <span className={styles.counter}>
+          SEED <b>{String(seed).padStart(6, '0')}</b>
+        </span>
+        <span>{GENERATORS[generator].name}</span>
+        <span>{str(view, 'aspect', '16:9')}</span>
+        <span className={styles.hint}>Drag to orbit · Right-drag to pan · Scroll to zoom</span>
+      </div>
+      <ContactSheet />
+    </section>
+  );
+}
+
+/** Registration marks and edge rulers: the frame the export will crop to. */
+function Marks({ guides }: { guides: boolean }) {
+  return (
+    <div className={styles.marks} aria-hidden="true">
+      <span className={`${styles.corner} ${styles.tl}`} />
+      <span className={`${styles.corner} ${styles.tr}`} />
+      <span className={`${styles.corner} ${styles.bl}`} />
+      <span className={`${styles.corner} ${styles.br}`} />
+      <span className={styles.rulerTop} />
+      <span className={styles.rulerLeft} />
+      {guides ? <span className={styles.thirds} /> : null}
+    </div>
+  );
+}

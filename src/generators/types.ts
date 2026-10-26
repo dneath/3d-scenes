@@ -1,0 +1,42 @@
+import type { BufferGeometry, Material } from 'three';
+import type { ParamDef, Values } from '../state/params';
+import type { ImportedAssets } from '../state/assets';
+
+export type Vec3 = [number, number, number];
+
+export type GenItem = {
+  geometry: BufferGeometry;
+  position?: Vec3;
+  rotation?: Vec3;
+  scale?: number | Vec3;
+  /** Place in the composition, 0..1. Drives Sequence coloring. */
+  t: number;
+  /** Stable ordinal for Cycle / Scatter coloring and pattern coverage. */
+  index: number;
+  /** World length of the U direction divided by the V direction, so pattern cells stay square. */
+  uvAspect?: number;
+  /** Sheets with no back face render both sides. */
+  doubleSided?: boolean;
+  /** Fill from an imported file, used when "Keep file colors" is on. */
+  sourceColor?: string;
+  sourceMaterial?: Material;
+  /** Water and similar surfaces keep their own material. */
+  role?: 'body' | 'hero' | 'water' | 'orbit';
+  castShadow?: boolean;
+  name?: string;
+};
+
+export type GenContext = {
+  seed: number;
+  assets: Pick<ImportedAssets, 'source' | 'version'>;
+};
+
+export type GeneratorDef = {
+  id: GeneratorId;
+  name: string;
+  blurb: string;
+  params: ParamDef[];
+  build: (v: Values, ctx: GenContext) => GenItem[];
+};
+
+export type GeneratorId = 'folds' | 'silk' | 'fluid' | 'stilllife' | 'horizon' | 'sweeps' | 'imported';

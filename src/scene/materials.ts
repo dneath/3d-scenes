@@ -1,0 +1,343 @@
+// Surface materials: MeshPhysicalMaterial with the procedural pattern layer
+// injected. GlTF export reads the standard PBR fields directly; the pattern
+// layer is baked to textures at export time (see bake.ts).
+import {
+  BufferAttribute,
+  Color,
+  DoubleSide,
+  FrontSide,
+  MeshPhysicalMaterial,
+  Vector2,
+  type BufferGeometry,
+  type IUniform,
+} from 'three';
+import { createRng, hashString } from '../lib/rng';
+import { mixHex, samplePalette, type RGB } from '../lib/color';
+import type { GenItem } from '../generators';
+import { bool, num, str, type Values } from '../state/params';
+import { PATTERN_FN_GLSL, PATTERN_INDEX, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
+
+export type PatternUniforms = {
+  sfPatType: IUniform<number>;
+  sfPatRepeat: IUniform<Vector2>;
+  sfPatRot: IUniform<number>;
+  sfPatWeight: IUniform<number>;
+  sfPatSoft: IUniform<number>;
+  sfPatSeed: IUniform<number>;
+  sfInk: IUniform<Color>;
+  sfInkAmt: IUniform<number>;
+  sfRelief: IUniform<number>;
+  sfGloss: IUniform<number>;
+  sfGlow: IUniform<number>;
+  sfCut: IUniform<number>;
+  sfOn: IUniform<number>;
+};
+
+export type SurfaceMaterial = MeshPhysicalMaterial & { userData: { sf: PatternUniforms; surface: true } };
+
+export function createPatternUniforms(): PatternUniforms {
+  return {
+    sfPatType: { value: 0 },
+    sfPatRepeat: { value: new Vector2(8, 8) },
+    sfPatRot: { value: 0 },
+    sfPatWeight: { value: 0.4 },
+    sfPatSoft: { value: 0 },
+    sfPatSeed: { value: 0 },
+    sfInk: { value: new Color('#ffffff') },
+    sfInkAmt: { value: 1 },
+    sfRelief: { value: 0 },
+    sfGloss: { value: 0 },
+    sfGlow: { value: 0 },
+    sfCut: { value: 0 },
+    sfOn: { value: 0 },
+  };
+}
+
+export function createSurfaceMaterial(): SurfaceMaterial {
+  const mat = new MeshPhysicalMaterial() as SurfaceMaterial;
+  const sf = createPatternUniforms();
+  mat.userData = { sf, surface: true };
+  mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
+  mat.customProgramCacheKey = () => 'seedform-surface-v1';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sf);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}`)
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        float sfM = 0.0;
+        float sfMs = 0.0;
+        if (sfOn > 0.5 && sfPatType > 0.5) {
+          sfM = sfPattern(vUv, 0.0);
+          sfMs = sfRelief > 0.0 ? sfPattern(vUv, 0.12) : sfM;
+        }
+        if (sfCut > 0.5 && sfM > 0.5) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, sfInk, sfM * sfInkAmt);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + sfGloss * sfM, 0.02, 1.0);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        if (sfOn > 0.5 && sfRelief > 0.0) {
+          vec2 sfD = vec2(dFdx(sfMs), dFdy(sfMs)) * sfRelief * 2.5;
+          normal = sfPerturb(-vViewPosition, normal, sfD, faceDirection);
+        }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\n totalEmissiveRadiance += sfInk * sfM * sfGlow;`,
+      );
+  };
+  return mat;
+}
+
+/** Colors that land on one item before lighting. */
+export type ItemPaint = {
+  base: Color; // linear
+  baseHex: string;
+  ink: Color;
+  vertexColors: boolean;
+  patterned: boolean;
+};
+
+const WHITE = new Color(1, 1, 1);
+
+function pingpong(x: number) {
+  const f = ((x % 2) + 2) % 2;
+  return f > 1 ? 2 - f : f;
+}
+
+/**
+ * Decide each item's color and write per-vertex gradients where the mode asks for them.
+ * Returns geometries that were cloned (shared geometry needs its own color buffer) so the caller can dispose them.
+ */
+export function paintItems(
+  items: GenItem[],
+  colors: string[],
+  colorVals: Values,
+  pattern: Values,
+  seed: number,
+  bounds: { min: [number, number, number]; max: [number, number, number] },
+): { paints: ItemPaint[]; geometries: BufferGeometry[]; clones: BufferGeometry[] } {
+  const mode = str(colorVals, 'mode', 'sequence');
+  const offset = num(colorVals, 'offset', 0);
+  const spread = num(colorVals, 'spread', 1);
+  const jitter = num(colorVals, 'jitter', 0);
+  const axis = str(colorVals, 'axis', 'y');
+  const coverage = num(pattern, 'coverage', 1);
+  const inkFrom = str(pattern, 'inkFrom', 'next');
+  const patternOn = str(pattern, 'type', 'none') !== 'none';
+  const n = Math.max(1, colors.length);
+  const rng = createRng(seed, 'paint');
+  const offIndex = Math.floor(offset * n);
+  const gradientMode = mode === 'surface' || mode === 'spatial';
+
+  const usage = new Map<BufferGeometry, number>();
+  for (const it of items) usage.set(it.geometry, (usage.get(it.geometry) ?? 0) + 1);
+
+  const paints: ItemPaint[] = [];
+  const geometries: BufferGeometry[] = [];
+  const clones: BufferGeometry[] = [];
+
+  items.forEach((it) => {
+    let idx = (it.index + offIndex) % n;
+    let hex: string;
+    if (it.sourceColor) {
+      hex = it.sourceColor;
+    } else if (mode === 'random') {
+      idx = Math.floor(createRng(seed, `pick-${it.index}`)() * n);
+      hex = colors[idx];
+    } else if (mode === 'sequence') {
+      const rgb = samplePalette(colors, pingpong(it.t + offset * 2));
+      hex = rgbHex(rgb);
+    } else {
+      hex = colors[idx];
+    }
+    if (jitter > 0 && !it.sourceColor) hex = mixHex(hex, rng.chance(0.5) ? '#ffffff' : '#000000', rng.range(0, jitter * 0.35));
+
+    let inkHex: string;
+    if (inkFrom === 'custom') inkHex = str(pattern, 'inkColor', '#ffffff');
+    else if (inkFrom === 'light') inkHex = mixHex(hex, '#ffffff', 0.78);
+    else if (inkFrom === 'dark') inkHex = mixHex(hex, '#000000', 0.72);
+    else inkHex = colors[(idx + 1) % n] ?? '#ffffff';
+
+    const covered = patternOn && hashUnit(seed, it.index) < coverage;
+
+    let geometry = it.geometry;
+    const wantsVertexColors = gradientMode && !it.sourceColor && it.role !== 'water' && it.role !== 'orbit';
+    if (wantsVertexColors) {
+      if ((usage.get(geometry) ?? 0) > 1) {
+        geometry = geometry.clone();
+        clones.push(geometry);
+      }
+      writeVertexColors(geometry, it, colors, mode, axis, spread, offset, bounds);
+    } else if (geometry.getAttribute('color') && (usage.get(geometry) ?? 0) <= 1) {
+      geometry.deleteAttribute('color');
+    }
+    geometries.push(geometry);
+
+    paints.push({
+      base: wantsVertexColors ? WHITE.clone() : new Color(hex),
+      baseHex: hex,
+      ink: new Color(inkHex),
+      vertexColors: wantsVertexColors,
+      patterned: covered,
+    });
+  });
+  return { paints, geometries, clones };
+}
+
+function rgbHex(rgb: RGB) {
+  return `#${rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function hashUnit(seed: number, index: number) {
+  return (hashString(`${seed}:${index}:cover`) % 10000) / 10000;
+}
+
+function writeVertexColors(
+  geometry: BufferGeometry,
+  it: GenItem,
+  colors: string[],
+  mode: string,
+  axis: string,
+  spread: number,
+  offset: number,
+  bounds: { min: [number, number, number]; max: [number, number, number] },
+) {
+  const pos = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const out = new Float32Array(pos.count * 3);
+  const c = new Color();
+  // Pre-sample the palette into a small lookup table: per-vertex OKLab math is too slow.
+  const LUT = 256;
+  const lut = new Float32Array(LUT * 3);
+  for (let k = 0; k < LUT; k++) {
+    const [r, g, b] = samplePalette(colors, k / (LUT - 1));
+    c.setRGB(r, g, b, 'srgb');
+    lut[k * 3] = c.r;
+    lut[k * 3 + 1] = c.g;
+    lut[k * 3 + 2] = c.b;
+  }
+  const [px, py, pz] = it.position ?? [0, 0, 0];
+  const s = typeof it.scale === 'number' ? it.scale : 1;
+  const ai = axis === 'x' ? 0 : axis === 'z' ? 2 : 1;
+  const lo = bounds.min[ai];
+  const hi = bounds.max[ai];
+  const cx = (bounds.min[0] + bounds.max[0]) / 2;
+  const cy = (bounds.min[1] + bounds.max[1]) / 2;
+  const cz = (bounds.min[2] + bounds.max[2]) / 2;
+  const radius = Math.max(1e-3, Math.hypot(bounds.max[0] - cx, bounds.max[1] - cy, bounds.max[2] - cz));
+  for (let i = 0; i < pos.count; i++) {
+    let t: number;
+    if (mode === 'surface' && uv) {
+      t = uv.getX(i) * spread + offset;
+    } else {
+      // Rotation is ignored here on purpose: gradients follow the world axis the user picked.
+      const wx = pos.getX(i) * s + px;
+      const wy = pos.getY(i) * s + py;
+      const wz = pos.getZ(i) * s + pz;
+      if (axis === 'radial') t = Math.hypot(wx - cx, wy - cy, wz - cz) / radius;
+      else t = ([wx, wy, wz][ai] - lo) / Math.max(1e-3, hi - lo);
+      t = t * spread + offset;
+    }
+    const k = Math.round(pingpong(t) * (LUT - 1)) * 3;
+    out[i * 3] = lut[k];
+    out[i * 3 + 1] = lut[k + 1];
+    out[i * 3 + 2] = lut[k + 2];
+  }
+  geometry.setAttribute('color', new BufferAttribute(out, 3));
+}
+
+/** Push the Material + Pattern sections onto one surface material. */
+export function applySurface(
+  mat: SurfaceMaterial,
+  m: Values,
+  pattern: Values,
+  paint: ItemPaint,
+  item: GenItem,
+  seed: number,
+) {
+  const transmission = num(m, 'transmission', 0);
+  const opacity = num(m, 'opacity', 1);
+  const flat = bool(m, 'flat');
+  const vertexColors = paint.vertexColors;
+  const transparent = opacity < 0.999;
+  const cut = bool(pattern, 'cutout') && paint.patterned;
+  const side = item.doubleSided || cut || transparent ? DoubleSide : FrontSide;
+
+  if (mat.vertexColors !== vertexColors || mat.flatShading !== flat || mat.transparent !== transparent || mat.side !== side) {
+    mat.needsUpdate = true;
+  }
+  mat.vertexColors = vertexColors;
+  mat.flatShading = flat;
+  mat.transparent = transparent;
+  mat.side = side;
+  mat.opacity = opacity;
+  mat.depthWrite = !transparent || opacity > 0.9;
+  mat.wireframe = bool(m, 'wireframe');
+
+  mat.color.copy(paint.base);
+  if (transmission > 0) {
+    // Glass reads as tinted light, not colored plastic: lift the surface color
+    // toward white and let the palette color tint the volume instead.
+    mat.color.lerp(WHITE, transmission * 0.55);
+    mat.attenuationColor.set(paint.baseHex);
+    mat.attenuationDistance = Math.max(0.4, num(m, 'thickness', 1) * 2.5);
+  } else {
+    mat.attenuationDistance = Infinity;
+  }
+  mat.roughness = num(m, 'roughness', 0.4);
+  mat.metalness = num(m, 'metalness', 0);
+  mat.clearcoat = num(m, 'clearcoat', 0);
+  mat.clearcoatRoughness = Math.min(1, mat.roughness * 0.5);
+  mat.transmission = transmission;
+  mat.thickness = num(m, 'thickness', 1);
+  mat.ior = num(m, 'ior', 1.5);
+  mat.dispersion = transmission > 0 ? num(m, 'dispersion', 0) * 5 : 0;
+  mat.iridescence = num(m, 'iridescence', 0);
+  mat.iridescenceIOR = 1.35;
+  mat.iridescenceThicknessRange = [100, num(m, 'filmThickness', 520)];
+  mat.sheen = num(m, 'sheen', 0);
+  mat.sheenRoughness = num(m, 'sheenRoughness', 0.4);
+  mat.sheenColor.set(mixHex(paint.baseHex, '#ffffff', 0.55));
+  const glow = num(m, 'emissive', 0);
+  mat.emissive.set(paint.baseHex);
+  mat.emissiveIntensity = glow;
+  mat.specularIntensity = 1;
+
+  const sf = mat.userData.sf;
+  const type = PATTERN_INDEX[str(pattern, 'type', 'none')] ?? 0;
+  sf.sfOn.value = paint.patterned ? 1 : 0;
+  sf.sfPatType.value = type;
+  const scale = num(pattern, 'scale', 12);
+  const aspect = Math.max(0.05, item.uvAspect ?? 1);
+  // Whole repeats on both axes keep wrapped surfaces (spheres, tubes, ribbon sections) seamless.
+  sf.sfPatRepeat.value.set(Math.max(1, Math.round(scale * aspect)), Math.max(1, Math.round(scale)));
+  sf.sfPatRot.value = (num(pattern, 'rotation', 0) * Math.PI) / 180;
+  sf.sfPatWeight.value = num(pattern, 'weight', 0.4);
+  sf.sfPatSoft.value = num(pattern, 'softness', 0);
+  sf.sfPatSeed.value = (seed % 997) * 0.37;
+  sf.sfInk.value.copy(paint.ink);
+  sf.sfInkAmt.value = num(pattern, 'ink', 1);
+  sf.sfRelief.value = num(pattern, 'relief', 0);
+  sf.sfGloss.value = num(pattern, 'gloss', 0);
+  sf.sfGlow.value = num(pattern, 'glow', 0);
+  sf.sfCut.value = cut ? 1 : 0;
+}
+
+export function createWaterMaterial(color: string): MeshPhysicalMaterial {
+  return new MeshPhysicalMaterial({
+    color: new Color(color),
+    roughness: 0.04,
+    metalness: 0.1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 1.4,
+    name: 'Water',
+  });
+}

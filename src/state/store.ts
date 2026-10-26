@@ -1,0 +1,212 @@
+// Single store for the document, undo history, shuffle locks and the
+// contact sheet of recent explorations.
+import { create } from 'zustand';
+import type { GeneratorId } from '../generators';
+import { randomSeed } from '../lib/rng';
+import { defaultDoc, mergeDoc, type CameraPose, type DeepPartialDoc, type Doc, type SectionKey } from './doc';
+import { LOOKS } from './looks';
+import type { ParamValue } from './params';
+import { FINISHES } from './sections';
+import { shuffleDoc, type LockKey } from './shuffle';
+
+const STORAGE_KEY = 'seedform.doc.v1';
+const HISTORY_LIMIT = 120;
+const COALESCE_MS = 450;
+
+export type SheetEntry = { id: number; doc: Doc; thumb: string | null; label: string };
+
+type State = {
+  doc: Doc;
+  past: Doc[];
+  future: Doc[];
+  lastEditAt: number;
+  locks: Record<LockKey, boolean>;
+  sheet: SheetEntry[];
+  /** Incremented whenever doc.camera should be pushed into the live camera. */
+  cameraRequest: number;
+  /** Set when a new exploration should be photographed for the contact sheet. */
+  captureRequest: { id: number; label: string } | null;
+  activeLook: string | null;
+  uiHidden: boolean;
+};
+
+type Actions = {
+  edit: (fn: (doc: Doc) => Doc, opts?: { history?: boolean }) => void;
+  setParam: (section: SectionKey, key: string, value: ParamValue) => void;
+  setShapeParam: (key: string, value: ParamValue) => void;
+  resetSection: (section: SectionKey | 'shape') => void;
+  setGenerator: (id: GeneratorId) => void;
+  setSeed: (seed: number) => void;
+  stepSeed: (delta: number) => void;
+  newSeed: () => void;
+  shuffle: () => void;
+  toggleLock: (key: LockKey) => void;
+  applyLook: (id: string) => void;
+  loadDoc: (doc: DeepPartialDoc, label: string) => void;
+  setCamera: (pose: CameraPose, push?: boolean) => void;
+  undo: () => void;
+  redo: () => void;
+  pin: () => void;
+  addSheet: (thumb: string | null, label: string) => void;
+  restoreSheet: (id: number) => void;
+  clearCapture: () => void;
+  setUiHidden: (hidden: boolean) => void;
+};
+
+function loadInitial(): Doc {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return mergeDoc(lookDoc(LOOKS[0].id), JSON.parse(raw));
+  } catch {
+    // Storage blocked or corrupt: fall through to the first look.
+  }
+  return lookDoc(LOOKS[0].id);
+}
+
+export function lookDoc(id: string): Doc {
+  const look = LOOKS.find((l) => l.id === id) ?? LOOKS[0];
+  return mergeDoc(defaultDoc(), look.doc);
+}
+
+let sheetId = 1;
+let captureId = 1;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function persist(doc: Doc) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+    } catch {
+      // Private mode or quota: autosave is a convenience only.
+    }
+  }, 500);
+}
+
+export const useStore = create<State & Actions>((set, get) => ({
+  doc: loadInitial(),
+  past: [],
+  future: [],
+  lastEditAt: 0,
+  locks: { shape: false, palette: false, material: false, pattern: false, lighting: false, world: false, lens: false },
+  sheet: [],
+  cameraRequest: 1,
+  captureRequest: { id: captureId++, label: 'Start' },
+  activeLook: null,
+  uiHidden: false,
+
+  edit: (fn, opts = {}) => {
+    const { doc, past, lastEditAt } = get();
+    const next = fn(doc);
+    if (next === doc) return;
+    const now = performance.now();
+    const pushHistory = opts.history !== false;
+    const coalesce = now - lastEditAt < COALESCE_MS;
+    set({
+      doc: next,
+      past: pushHistory && !coalesce ? [...past, doc].slice(-HISTORY_LIMIT) : past,
+      future: pushHistory ? [] : get().future,
+      lastEditAt: pushHistory ? now : lastEditAt,
+    });
+    persist(next);
+  },
+
+  setParam: (section, key, value) =>
+    get().edit((d) => {
+      if (d[section][key] === value) return d;
+      let values = { ...d[section], [key]: value };
+      if (section === 'material' && key === 'finish' && typeof value === 'string' && FINISHES[value])
+        values = { ...values, ...FINISHES[value] };
+      return { ...d, [section]: values };
+    }),
+
+  setShapeParam: (key, value) =>
+    get().edit((d) => {
+      const g = d.generator;
+      if (d.shape[g][key] === value) return d;
+      return { ...d, shape: { ...d.shape, [g]: { ...d.shape[g], [key]: value } } };
+    }),
+
+  resetSection: (section) =>
+    get().edit((d) => {
+      const fresh = defaultDoc();
+      if (section === 'shape') return { ...d, shape: { ...d.shape, [d.generator]: fresh.shape[d.generator] } };
+      return { ...d, [section]: fresh[section] };
+    }),
+
+  setGenerator: (id) => {
+    get().edit((d) => (d.generator === id ? d : { ...d, generator: id }));
+    set({ captureRequest: { id: captureId++, label: 'Shape' } });
+  },
+
+  setSeed: (seed) => {
+    const s = Math.max(0, Math.min(999_999, Math.round(seed)));
+    get().edit((d) => (d.seed === s ? d : { ...d, seed: s }));
+    set({ captureRequest: { id: captureId++, label: 'Seed' } });
+  },
+  stepSeed: (delta) => get().setSeed((get().doc.seed + delta + 1_000_000) % 1_000_000),
+  newSeed: () => get().setSeed(randomSeed()),
+
+  shuffle: () => {
+    get().edit((d) => shuffleDoc(d, get().locks));
+    set({ captureRequest: { id: captureId++, label: 'Shuffle' }, activeLook: null });
+  },
+
+  toggleLock: (key) => set((s) => ({ locks: { ...s.locks, [key]: !s.locks[key] } })),
+
+  applyLook: (id) => {
+    const next = lookDoc(id);
+    get().edit(() => next);
+    set((s) => ({ cameraRequest: s.cameraRequest + 1, captureRequest: { id: captureId++, label: 'Look' }, activeLook: id }));
+  },
+
+  loadDoc: (patch, label) => {
+    get().edit((d) => mergeDoc(d, patch));
+    set((s) => ({ cameraRequest: s.cameraRequest + 1, captureRequest: { id: captureId++, label } }));
+  },
+
+  setCamera: (pose, push = false) => {
+    get().edit((d) => ({ ...d, camera: pose }), { history: false });
+    if (push) set((s) => ({ cameraRequest: s.cameraRequest + 1 }));
+  },
+
+  undo: () => {
+    const { past, doc, future } = get();
+    const prev = past[past.length - 1];
+    if (!prev) return;
+    const restored = { ...prev, camera: doc.camera };
+    set({ doc: restored, past: past.slice(0, -1), future: [doc, ...future].slice(0, HISTORY_LIMIT), lastEditAt: 0 });
+    persist(restored);
+  },
+  redo: () => {
+    const { past, doc, future } = get();
+    const next = future[0];
+    if (!next) return;
+    const restored = { ...next, camera: doc.camera };
+    set({ doc: restored, past: [...past, doc].slice(-HISTORY_LIMIT), future: future.slice(1), lastEditAt: 0 });
+    persist(restored);
+  },
+
+  pin: () => set({ captureRequest: { id: captureId++, label: 'Pinned' } }),
+
+  addSheet: (thumb, label) => {
+    const { doc, sheet } = get();
+    const key = JSON.stringify({ ...doc, camera: null });
+    if (label !== 'Pinned' && sheet.length && JSON.stringify({ ...sheet[0].doc, camera: null }) === key) {
+      // Same scene: refresh the photo instead of adding a duplicate frame.
+      set({ sheet: [{ ...sheet[0], thumb: thumb ?? sheet[0].thumb }, ...sheet.slice(1)] });
+      return;
+    }
+    set({ sheet: [{ id: sheetId++, doc, thumb, label }, ...sheet].slice(0, 24) });
+  },
+  restoreSheet: (id) => {
+    const entry = get().sheet.find((e) => e.id === id);
+    if (!entry) return;
+    get().edit(() => entry.doc);
+    set((s) => ({ cameraRequest: s.cameraRequest + 1 }));
+  },
+  clearCapture: () => set({ captureRequest: null }),
+  setUiHidden: (uiHidden) => set({ uiHidden }),
+}));
+
+export const useDoc = <T>(selector: (d: Doc) => T) => useStore((s) => selector(s.doc));

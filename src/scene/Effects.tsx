@@ -1,0 +1,131 @@
+// The lens: depth of field, glow, diffusion, tone map + grade, fringe,
+// vignette and grain. Effect instances are created once and updated in place
+// so dragging a slider never rebuilds the composer.
+import { useEffect, useMemo, useRef } from 'react';
+import { HalfFloatType, Vector2 } from 'three';
+import { useThree } from '@react-three/fiber';
+import { EffectComposer } from '@react-three/postprocessing';
+import {
+  BlendFunction,
+  BloomEffect,
+  ChromaticAberrationEffect,
+  DepthOfFieldEffect,
+  VignetteEffect,
+  type EffectComposer as ComposerImpl,
+} from 'postprocessing';
+import { useDoc } from '../state/store';
+import { bool, num, str } from '../state/params';
+import { GradeEffect, TONE_INDEX } from './effects/GradeEffect';
+import { GrainEffect } from './effects/GrainEffect';
+import { bridge } from './bridge';
+
+export function Effects() {
+  const fx = useDoc((d) => d.effects);
+  const grade = useDoc((d) => d.grade);
+  const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
+  const composerRef = useRef<ComposerImpl>(null);
+
+  const bloom = useMemo(() => new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.85, luminanceSmoothing: 0.2, intensity: 0.5, radius: 0.7, levels: 8 }), []);
+  const diffusion = useMemo(
+    () =>
+      new BloomEffect({
+        mipmapBlur: true,
+        luminanceThreshold: 0,
+        luminanceSmoothing: 0,
+        intensity: 1,
+        radius: 0.85,
+        levels: 9,
+        blendFunction: BlendFunction.SCREEN,
+      }),
+    [],
+  );
+  const dof = useMemo(() => new DepthOfFieldEffect(camera, { focusDistance: 10, focusRange: 4, bokehScale: 3 }), [camera]);
+  const fringe = useMemo(() => new ChromaticAberrationEffect({ offset: new Vector2(0.001, 0.001), radialModulation: true, modulationOffset: 0.2 }), []);
+  const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
+  const gradeFx = useMemo(() => new GradeEffect(), []);
+  const grain = useMemo(() => new GrainEffect(), []);
+  const exportScale = useRef(1);
+
+  useEffect(
+    () => () => {
+      [bloom, diffusion, dof, fringe, vignette, gradeFx, grain].forEach((e) => e.dispose());
+    },
+    [bloom, diffusion, dof, fringe, vignette, gradeFx, grain],
+  );
+
+  useEffect(() => {
+    bloom.intensity = num(fx, 'bloom', 0) * 1.6;
+    bloom.luminanceMaterial.threshold = num(fx, 'bloomThreshold', 0.85);
+    bloom.mipmapBlurPass.radius = 0.4 + num(fx, 'bloomRadius', 0.7) * 0.55;
+
+    const d = num(fx, 'diffusion', 0);
+    diffusion.intensity = 1.2;
+    diffusion.blendMode.opacity.value = d * 0.75;
+    diffusion.mipmapBlurPass.radius = 0.5 + num(fx, 'diffusionRadius', 0.8) * 0.45;
+
+    dof.cocMaterial.focusDistance = num(fx, 'focus', 10);
+    dof.cocMaterial.focusRange = num(fx, 'focusRange', 4);
+    dof.bokehScale = num(fx, 'bokeh', 3);
+
+    const ca = num(fx, 'chroma', 0) * 0.006;
+    fringe.offset.set(ca, ca * 0.6);
+
+    const v = num(fx, 'vignette', 0);
+    vignette.darkness = v * 0.85;
+    vignette.offset = 0.5 - v * 0.2;
+
+    gradeFx.set('grExposure', Math.pow(2, num(fx, 'exposure', 0)));
+    gradeFx.set('grTone', TONE_INDEX[str(fx, 'tone', 'neutral')] ?? 1);
+    gradeFx.setBalance(num(grade, 'temperature', 0), num(grade, 'tint', 0));
+    gradeFx.set('grContrast', num(grade, 'contrast', 0));
+    gradeFx.set('grSaturation', num(grade, 'saturation', 0));
+    gradeFx.set('grHue', (num(grade, 'hue', 0) * Math.PI) / 180);
+    gradeFx.set('grShadows', num(grade, 'shadows', 0));
+    gradeFx.set('grHighlights', num(grade, 'highlights', 0));
+    gradeFx.set('grFade', num(grade, 'fade', 0));
+    gradeFx.setTint('grShadowTint', str(grade, 'shadowTint', '#2a3a66'));
+    gradeFx.set('grShadowAmt', num(grade, 'shadowTintAmount', 0));
+    gradeFx.setTint('grHighlightTint', str(grade, 'highlightTint', '#ffd9a8'));
+    gradeFx.set('grHighlightAmt', num(grade, 'highlightTintAmount', 0));
+
+    grain.set('gnAmount', num(fx, 'grain', 0));
+    grain.set('gnSize', num(fx, 'grainSize', 1.2) * exportScale.current);
+    grain.set('gnColored', bool(fx, 'grainColor') ? 1 : 0);
+    grain.animate = bool(fx, 'grainAnimate');
+    invalidate();
+  }, [fx, grade, bloom, diffusion, dof, fringe, vignette, gradeFx, grain, invalidate]);
+
+  useEffect(() => {
+    bridge.setExportScale = (scale: number) => {
+      exportScale.current = scale;
+      grain.set('gnSize', num(fx, 'grainSize', 1.2) * scale);
+    };
+  }, [fx, grain]);
+
+  useEffect(() => {
+    bridge.composer = composerRef.current;
+  });
+
+  const showBloom = num(fx, 'bloom', 0) > 0.001;
+  const showDiffusion = num(fx, 'diffusion', 0) > 0.001;
+  const showDof = bool(fx, 'dof');
+  const showFringe = num(fx, 'chroma', 0) > 0.001;
+  const showVignette = num(fx, 'vignette', 0) > 0.001;
+  const showGrain = num(fx, 'grain', 0) > 0.001;
+
+  // A multisampled buffer can't resolve the depth texture depth of field needs
+  // (the blit fails and the frame freezes), so MSAA steps aside while DOF is on.
+  // Changing this rebuilds the composer, which also drops the stale depth texture.
+  return (
+    <EffectComposer ref={composerRef} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
+      {showDof ? <primitive object={dof} /> : null}
+      {showBloom ? <primitive object={bloom} /> : null}
+      {showDiffusion ? <primitive object={diffusion} /> : null}
+      <primitive object={gradeFx} />
+      {showFringe ? <primitive object={fringe} /> : null}
+      {showVignette ? <primitive object={vignette} /> : null}
+      {showGrain ? <primitive object={grain} /> : null}
+    </EffectComposer>
+  );
+}

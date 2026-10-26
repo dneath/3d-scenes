@@ -1,1 +1,96 @@
-# 3d-scenes
+# Seedform
+
+A browser tool for generating abstract 3D scenes from a seed, styling them, and taking them into Blender, Cinema 4D or Maya.
+
+Pick a shape generator, step through seeds or hit Shuffle until a composition lands, then tune its material, pattern, lighting, backdrop and lens. Export a wallpaper-sized PNG, or a 3D file that opens on the same camera in your DCC app. The visual targets are the [microsoft.design wallpapers](https://microsoft.design/wallpapers/): folded ribbons, translucent wave sheets, glass, pastel still lifes and dreamy landscapes.
+
+![Bloom Fold, the default look](docs/cover.png)
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Other scripts:
+
+| Script | What it does |
+| --- | --- |
+| `npm run build` | Typecheck + production build into `dist/` |
+| `npm run build:artifact` | Single self-contained HTML page in `dist-artifact/seedform.html` |
+| `npm test` | Unit tests (generators are deterministic, docs merge safely, shuffle respects locks) |
+| `npm run typecheck` | TypeScript only |
+
+Needs a browser with WebGL 2.
+
+## What's in the first pass
+
+**Shapes (left rail).** Seven seeded generators, each with its own controls:
+
+| Generator | Builds | After |
+| --- | --- | --- |
+| Folds | Stacked ribbons swept along one curve, fanned and staggered layer by layer | Windows 11 Bloom, Luminous Flow, Insider 12th |
+| Silk | Layered, displaced wave sheets, rendered double-sided | Immersive Hues, Halo Drift |
+| Fluid | Noise-displaced blobs that can press into each other | Fluid Textures, Opaline |
+| Still Life | Primitives piled on a floor, floating, in orbit, on a wall, or stacked | Fluent feature series, Geometric Tales, Little Universe |
+| Horizon | Layered hill silhouettes, an orb or moon, optional water | Shifting Horizons, Surface dunes |
+| Sweeps | Tubes along seeded splines: round, ribbed, flat or square sections, open or looped | Hues of Nature, the Clippy ribbon |
+| Your file | Your SVG extruded and beveled, or your GLB/glTF/OBJ/STL/PLY/FBX model, arranged single, stacked, radial, scattered or in a grid | |
+
+**Seed.** Every generator is deterministic for a seed: the same seed and settings always rebuild the same geometry. Step with ← →, jump with Space, or type a number.
+
+**Shuffle.** Re-rolls everything that isn't locked. Each section has a lock (Shape, Palette, Material, Pattern, Light, Backdrop & atmosphere, Effects & grade), so you can keep a palette you like and keep shuffling form.
+
+**Contact sheet.** Every seed, shuffle and look you try is photographed under the artboard. Click a frame to go back to it exactly. Press P to pin the current frame.
+
+**Surface (right rail).**
+- Palette: up to 8 colors, 16 reference palettes sampled from the wallpapers. Colors can cycle, scatter, blend in sequence, run along each surface, or sweep across space on any axis.
+- Material: finishes (matte, satin, gloss, glass, frosted, metal, pearl, velvet, neon) as starting points, with roughness, clearcoat, transmission, thickness, IOR, dispersion, iridescence, sheen and self-glow all editable.
+- Pattern: stripes, dots, grid, checker, waves, rings, diamonds, hatch, mottle. Frequency, angle, weight and softness set the pattern itself. It can print color, emboss (relief), shift gloss, glow, or cut through the surface. Coverage decides what share of objects carry it.
+
+**Light.** Six studio rigs rendered into the reflection environment (softbox, rim strips, golden hour, neon gels, overcast, dusk), a gel tint, key light with soft shadows, rim light and fill.
+
+**World.** Backdrop as solid, gradient (linear/radial, OKLab-blended stops), aurora color fields, your image (blur, brightness), the studio rig itself, or transparent. Fog that matches the backdrop automatically. Stage: floor, seamless cyclorama, or shadow-only. Particles: dust, glass droplets, confetti.
+
+**Lens.** Frame aspect (16:9 to 9:16), focal length, turntable. Tone mapping (Neutral keeps picked colors closest; AgX and ACES roll off like film), exposure, glow (bloom), diffusion (soft-focus mist), depth of field, fringe, vignette and grain. Grade: contrast, saturation, temperature, tint, hue, shadows, highlights, fade and split toning.
+
+**Export.**
+- PNG at HD, QHD, 4K, 5K or 1080 social sizes in the frame's aspect, optionally with a transparent background.
+- 3D: **GLB** (recommended), glTF, USDZ, OBJ, STL. GLB, glTF and USDZ keep PBR materials and include the camera so your DCC app opens on the same framing. Procedural patterns are baked into UV textures (1K–4K) so they survive the trip. Lights, stage and particles are optional.
+- Look: every setting (except imported files) as JSON. Drop it back on the canvas to reopen it.
+
+### Opening exports in DCC apps
+
+- **Blender**: File → Import → glTF 2.0 (.glb/.gltf). Materials land as Principled BSDF, the camera as a scene camera.
+- **Cinema 4D 2023+**: File → Merge/Open the .glb directly. Older versions: use the OBJ or USDZ.
+- **Maya**: enable the USD plug-in and import the .usdz, or use a glTF importer plug-in for .glb.
+- When Seedform runs as a claude.ai artifact, the viewer's download prompt only allows certain extensions, so 3D files arrive inside a .zip there. Run it locally to get the raw files.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| Space | New random seed |
+| ← → | Previous / next seed |
+| S | Shuffle unlocked settings |
+| 1–7 | Switch generator |
+| F | Frame the composition |
+| T | Turntable |
+| G | Thirds guides |
+| P | Pin frame to the contact sheet |
+| E | Save 4K PNG |
+| H | Hide / show panels |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+
+Sliders: drag the track to set, drag the label to scrub (hold Shift for fine), type in the readout, double-click the track to reset.
+
+## How it's built
+
+- Vite + React 19 + TypeScript, three.js via @react-three/fiber, drei and pmndrs postprocessing, zustand for state.
+- `src/generators/`: one module per generator, all built on a shared sweep routine (`sweep.ts`) that keeps UVs consistent (U along the path, V around the section) so patterns land the same way everywhere.
+- `src/state/`: the document is plain JSON (`doc.ts`); every control is declared once in `sections.ts` or its generator, and that declaration drives the control, its default, and the range Shuffle may use.
+- `src/scene/pattern-glsl.ts`: the pattern function is injected into `MeshPhysicalMaterial` for the live view, and reused by `exporters.ts` to bake textures in UV space, so exports match the viewport.
+- `src/scene/effects/`: a single grade pass does exposure → tone map → grade, so glow and diffusion work on unclipped HDR light first.
+
+See [BACKLOG.md](BACKLOG.md) for what's next and [docs/DESIGN.md](docs/DESIGN.md) for the design intent behind the interface.

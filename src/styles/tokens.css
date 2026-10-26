@@ -1,0 +1,130 @@
+/* Layout: darkroom console — the artboard is the only bright thing; two docked
+   instrument rails hold the controls; tungsten marks what is live. */
+:root {
+  --drape: #111112;
+  --rail: #18181a;
+  --rail-raised: #212124;
+  --rail-hover: #28282c;
+  --rule: #2b2b2f;
+  --rule-strong: #3d3d43;
+  --ink: #ece7df;
+  --ink-2: #aaa59d;
+  --ink-3: #87837c;
+  --tungsten: #f0a85a;
+  --tungsten-ink: #1b1309;
+  --tungsten-soft: rgba(240, 168, 90, 0.14);
+  --danger: #ef7a6a;
+  --checker-a: #2a2a2e;
+  --checker-b: #202023;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+
+  --font-ui: 'Instrument Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-num: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --text-xs: 10.5px;
+  --text-s: 11.5px;
+  --text-m: 12.5px;
+  --text-l: 14px;
+  --radius-s: 4px;
+  --radius-m: 7px;
+  --rail-left: 288px;
+  --rail-right: 316px;
+  --bar-h: 44px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --drape: #dedbd5;
+    --rail: #f3f1ed;
+    --rail-raised: #e8e5e0;
+    --rail-hover: #e1ddd7;
+    --rule: #d5d0c8;
+    --rule-strong: #c2bcb3;
+    --ink: #1c1b19;
+    --ink-2: #57534d;
+    --ink-3: #736e66;
+    --tungsten: #a85a14;
+    --tungsten-ink: #fff8ef;
+    --tungsten-soft: rgba(168, 90, 20, 0.12);
+    --danger: #b23a2b;
+    --checker-a: #d3cfc8;
+    --checker-b: #e6e2dc;
+    --shadow: 0 10px 30px rgba(60, 50, 40, 0.18);
+    color-scheme: light;
+  }
+}
+
+:root[data-theme='light'] {
+  --drape: #dedbd5;
+  --rail: #f3f1ed;
+  --rail-raised: #e8e5e0;
+  --rail-hover: #e1ddd7;
+  --rule: #d5d0c8;
+  --rule-strong: #c2bcb3;
+  --ink: #1c1b19;
+  --ink-2: #57534d;
+  --ink-3: #736e66;
+  --tungsten: #a85a14;
+  --tungsten-ink: #fff8ef;
+  --tungsten-soft: rgba(168, 90, 20, 0.12);
+  --danger: #b23a2b;
+  --checker-a: #d3cfc8;
+  --checker-b: #e6e2dc;
+  --shadow: 0 10px 30px rgba(60, 50, 40, 0.18);
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--drape);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-m);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tungsten);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 900px) {
+  body {
+    overflow: auto;
+  }
+}

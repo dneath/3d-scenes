@@ -1,0 +1,50 @@
+// A small shared handle on the live renderer so UI code outside the Canvas
+// (export buttons, the Frame action) can drive it without prop drilling.
+import type { Camera, Group, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
+import { Box3, Vector3 } from 'three';
+import type { EffectComposer } from 'postprocessing';
+import { create } from 'zustand';
+
+type Bridge = {
+  gl: WebGLRenderer | null;
+  scene: Scene | null;
+  camera: PerspectiveCamera | null;
+  composer: EffectComposer | null;
+  content: Group | null;
+  stage: Group | null;
+  envTexture: Texture | null;
+  invalidate: () => void;
+  /** Scales pixel-sized effects (grain) while rendering an export larger than the preview. */
+  setExportScale: (scale: number) => void;
+  frame: () => void;
+  setView: (view: CameraView) => void;
+};
+
+export type CameraView = 'front' | 'three-quarter' | 'top' | 'low';
+
+export const bridge: Bridge = {
+  gl: null,
+  scene: null,
+  camera: null,
+  composer: null,
+  content: null,
+  stage: null,
+  envTexture: null,
+  invalidate: () => {},
+  setExportScale: () => {},
+  frame: () => {},
+  setView: () => {},
+};
+
+export function isPerspective(c: Camera | null): c is PerspectiveCamera {
+  return !!c && (c as PerspectiveCamera).isPerspectiveCamera === true;
+}
+
+type SceneInfo = { bounds: Box3; version: number; setBounds: (b: Box3) => void };
+
+/** World-space bounds of the generated content, for stage placement, particles and framing. */
+export const useSceneInfo = create<SceneInfo>((set) => ({
+  bounds: new Box3().setFromCenterAndSize(new Vector3(0, 0, 0), new Vector3(8, 4, 4)),
+  version: 0,
+  setBounds: (bounds) => set((s) => ({ bounds, version: s.version + 1 })),
+}));
