@@ -1,17 +1,15 @@
-/* Layout: darkroom console — the artboard is the only bright thing; two docked
-   instrument rails hold the controls; tungsten marks what is live. */
+/* Stage tokens for the viewport, aligned to the Toolcraft theme in app.css:
+   the artboard is the only bright thing; tungsten marks what is live. */
 :root {
-  --drape: #111112;
-  --rail: #18181a;
-  --rail-raised: #212124;
-  --rail-hover: #28282c;
-  --rule: #2b2b2f;
-  --rule-strong: #3d3d43;
-  --ink: #ece7df;
-  --ink-2: #aaa59d;
-  --ink-3: #87837c;
-  --tungsten: #f0a85a;
-  --tungsten-ink: #1b1309;
+  --drape: oklch(0.145 0 0);
+  --rail: oklch(0.205 0 0);
+  --rail-raised: oklch(0.24 0 0);
+  --rail-hover: oklch(0.28 0 0);
+  --rule: oklch(0.3 0 0);
+  --rule-strong: oklch(0.4 0 0);
+  --ink: oklch(0.985 0 0);
+  --ink-2: oklch(0.8 0 0);
+  --ink-3: oklch(0.7 0 0);
   --tungsten-soft: rgba(240, 168, 90, 0.14);
   --danger: #ef7a6a;
   --checker-a: #2a2a2e;
@@ -20,10 +18,10 @@
 
   --font-ui: 'Instrument Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-num: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  --text-xs: 10.5px;
-  --text-s: 11.5px;
-  --text-m: 12.5px;
-  --text-l: 14px;
+  --stage-text-xs: 12px;
+  --stage-text-s: 12.5px;
+  --stage-text-m: 13px;
+  --stage-text-l: 14px;
   --radius-s: 4px;
   --radius-m: 7px;
   --rail-left: 288px;
@@ -33,85 +31,32 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
-    --drape: #dedbd5;
-    --rail: #f3f1ed;
-    --rail-raised: #e8e5e0;
-    --rail-hover: #e1ddd7;
-    --rule: #d5d0c8;
-    --rule-strong: #c2bcb3;
-    --ink: #1c1b19;
-    --ink-2: #57534d;
-    --ink-3: #736e66;
-    --tungsten: #a85a14;
-    --tungsten-ink: #fff8ef;
-    --tungsten-soft: rgba(168, 90, 20, 0.12);
-    --danger: #b23a2b;
-    --checker-a: #d3cfc8;
-    --checker-b: #e6e2dc;
-    --shadow: 0 10px 30px rgba(60, 50, 40, 0.18);
-    color-scheme: light;
+/* Inside the base layer so the kit's Tailwind utilities still win. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
   }
-}
 
-:root[data-theme='light'] {
-  --drape: #dedbd5;
-  --rail: #f3f1ed;
-  --rail-raised: #e8e5e0;
-  --rail-hover: #e1ddd7;
-  --rule: #d5d0c8;
-  --rule-strong: #c2bcb3;
-  --ink: #1c1b19;
-  --ink-2: #57534d;
-  --ink-3: #736e66;
-  --tungsten: #a85a14;
-  --tungsten-ink: #fff8ef;
-  --tungsten-soft: rgba(168, 90, 20, 0.12);
-  --danger: #b23a2b;
-  --checker-a: #d3cfc8;
-  --checker-b: #e6e2dc;
-  --shadow: 0 10px 30px rgba(60, 50, 40, 0.18);
-  color-scheme: light;
-}
+  body {
+    margin: 0;
+    background: var(--drape);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: var(--stage-text-m);
+    overflow: hidden;
+  }
 
-html,
-body,
-#root {
-  height: 100%;
-}
+  button {
+    cursor: pointer;
+  }
 
-body {
-  margin: 0;
-  background: var(--drape);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: var(--text-m);
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-:focus-visible {
-  outline: 2px solid var(--tungsten);
-  outline-offset: 1px;
+  @media (max-width: 900px) {
+    body {
+      overflow: auto;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -120,11 +65,5 @@ button {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
-  }
-}
-
-@media (max-width: 900px) {
-  body {
-    overflow: auto;
   }
 }

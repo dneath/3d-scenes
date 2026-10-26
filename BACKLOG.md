@@ -12,17 +12,16 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Materials and surfaces
 
-- **Fur, moss and fiber** via shell texturing or instanced strands, for the Pride, Hues of Nature and Blooming Dreams looks.
+- **Fuzz in 3D exports**: write fur and grass as hair curves (USD) or alpha cards (GLB) so they survive the trip into Blender and Cinema 4D.
 - **Image and SVG stamps as patterns** (e.g. the repeating "11" glyph on the Insider wallpaper), plus triplanar mapping for imported models with poor UVs.
 - **Per-channel patterns**: a different pattern for color, relief and gloss at once.
 - **Material library** of saved finishes, plus subsurface scattering for wax, skin and soap looks.
-- **Fresnel rim and edge-highlight controls** for the thin bright edges in the Noir reference.
 
 ## Light and world
 
 - **Light rig editor**: drag lightformers around a sphere, add or remove softboxes and strips.
 - **HDRI upload** for reflections and backdrop.
-- **Planar reflections** for Horizon water, plus screen-space ambient occlusion (N8AO is already a dependency) and contact shadows.
+- **Screen-space ambient occlusion** (N8AO is already a dependency) and contact shadows.
 - **Procedural sky**, height fog, volumetric light shafts.
 - **Mesh-gradient backdrops** with draggable color points.
 - **Palette from image**: drop a photo or wallpaper and extract its palette the way the reference palettes were built.
@@ -37,6 +36,10 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **LUT (.cube) import**, a curves editor, and halation tint for diffusion.
 
 ## Exploration and workflow
+
+- **Look thumbnails** in the Starting looks list, rendered once and cached, instead of palette chips.
+- **Toolcraft file drop** for imports, with a preview of the SVG or model before it replaces the scene.
+- **Light theme** for the panels (the Toolcraft kit ships dark first).
 
 - **Seed grid**: render 9 or 16 seeds side by side and pick one, instead of stepping one at a time.
 - **Shareable links** with the look compressed into the URL, and a shared look library for a team.

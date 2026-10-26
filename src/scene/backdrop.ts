@@ -56,7 +56,12 @@ export function paintBackdrop(
 function paintGradient(ctx: CanvasRenderingContext2D, W: number, H: number, bg: Values, stops: GradientStop[]) {
   // Sample in OKLab ourselves; canvas gradients interpolate in sRGB and go muddy.
   const sorted = [...stops].sort((a, b) => a.pos - b.pos);
-  const radial = str(bg, 'gradType', 'linear') === 'radial';
+  const shape = str(bg, 'gradType', 'linear');
+  if (shape === 'angular' || shape === 'diamond') {
+    paintField(ctx, W, H, sorted, fieldFor(shape, W, H, bg));
+    return;
+  }
+  const radial = shape === 'radial';
   let grad: CanvasGradient;
   if (radial) {
     const cy = num(bg, 'centerY', 0.45) * H;
@@ -77,6 +82,45 @@ function paintGradient(ctx: CanvasRenderingContext2D, W: number, H: number, bg: 
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
+}
+
+/** Gradient position (0–1) for each pixel of the shapes canvas gradients can't draw. */
+function fieldFor(shape: string, W: number, H: number, bg: Values): (x: number, y: number) => number {
+  const cx = W / 2;
+  const cy = num(bg, 'centerY', 0.45) * H;
+  if (shape === 'angular') {
+    // Sweeps clockwise from the angle, CSS conic-gradient style (0° points up).
+    const start = (num(bg, 'angle', 180) * Math.PI) / 180;
+    return (x, y) => {
+      const a = Math.atan2(x - cx, cy - y) - start;
+      return (((a / (Math.PI * 2)) % 1) + 1) % 1;
+    };
+  }
+  const rx = Math.max(cx, W - cx);
+  const ry = Math.max(cy, H - cy);
+  return (x, y) => Math.min(1, Math.abs(x - cx) / rx + Math.abs(y - cy) / ry);
+}
+
+function paintField(ctx: CanvasRenderingContext2D, W: number, H: number, stops: GradientStop[], field: (x: number, y: number) => number) {
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const [r, g, b] = sampleStops(stops, i / 255);
+    lut[i * 3] = r * 255;
+    lut[i * 3 + 1] = g * 255;
+    lut[i * 3 + 2] = b * 255;
+  }
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  for (let y = 0, p = 0; y < H; y++) {
+    for (let x = 0; x < W; x++, p += 4) {
+      const k = Math.round(field(x + 0.5, y + 0.5) * 255) * 3;
+      d[p] = lut[k];
+      d[p + 1] = lut[k + 1];
+      d[p + 2] = lut[k + 2];
+      d[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 function paintAurora(ctx: CanvasRenderingContext2D, W: number, H: number, bg: Values, stops: GradientStop[], seed: number) {

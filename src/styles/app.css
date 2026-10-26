@@ -1,0 +1,136 @@
+/* Toolcraft UI kit theme for Seedform. The kit's components are vendored in
+   src/toolcraft/ui; this file supplies its Tailwind theme and tokens, tuned for
+   reading at a desk: type one step larger than the kit's defaults, labels at
+   full strength, and opaque panels in place of the kit's frosted ones. */
+@import "tailwindcss";
+@source "..";
+@import "tw-animate-css";
+@import "../toolcraft/ui/styles.css";
+
+@theme {
+  --spacing-field-control: 0.3125rem;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-xs-plus: 0.875rem;
+  --text-xs-plus--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --font-sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant focus-visible (&:is([data-focus-visible-mode="keyboard"] *):focus-visible);
+
+/* Darkroom neutrals: the artboard is the only bright thing on screen.
+   Tungsten marks what is live (the seed, active looks, selected stops). */
+:root {
+  /* Toolcraft's runtime dark theme: borders and inputs are the foreground
+     color mixed down by each component, so one value sets every edge. */
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --link: #f0a85a;
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: var(--foreground);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: #262626;
+  --muted-foreground: oklch(0.76 0 0);
+  --accent: #f0a85a;
+  --accent-foreground: oklch(0.985 0 0);
+  --inspect: #b48cf2;
+  --attention: #ea733a;
+  --attention-foreground: oklch(0.145 0 0);
+  --destructive: hsl(4 80% 64%);
+  --destructive-foreground: var(--foreground);
+  --border: var(--foreground);
+  --input: var(--foreground);
+  --ring: oklch(0.556 0 0);
+  --radius: 0.375rem;
+  --button-radius-xs: 0.125rem;
+  --button-radius-sm: 0.25rem;
+  --button-radius-md: 0.375rem;
+  --button-radius-lg: 0.5rem;
+  /* Seedform's own marks: tungsten for what is live. */
+  --tungsten: #f0a85a;
+  --tungsten-ink: #1b1309;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    box-sizing: border-box;
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+
+  html {
+    font-family: var(--font-sans);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+/* Opaque panels: the kit's translucent, blurred surfaces read as glass. */
+.toolcraft-panel-surface {
+  --floating-popup-surface-background: var(--popover);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.floating-popup-surface {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Field labels at reading strength rather than the kit's 60% opacity. */
+[data-slot="template-field-label-text"] {
+  opacity: 0.86 !important;
+}
+
+[data-slot="panel-title"] {
+  letter-spacing: 0.04em;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent) !important;
+}
+
+/* Numbers in tabular figures so values don't jitter while dragging. */
+[data-slot="editable-slider-value-label"],
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Backdrop stops carry no opacity; hide the kit's per-stop opacity field. */
+[data-seedform-gradient] [data-slot="input-group"]:has(input[aria-label$=" opacity"]) {
+  display: none;
+}
+
+[data-seedform-gradient] input[aria-label$=" hex"] {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+/* House rule: only transform and opacity animate. The kit's hover color fades
+   become instant state changes; its popover and tooltip motion is unchanged. */
+*,
+*::before,
+*::after {
+  transition-property: transform, opacity !important;
+}

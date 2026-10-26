@@ -15,7 +15,8 @@ import { CameraRig } from './CameraRig';
 import { Capture } from './Capture';
 import { bridge, type CameraView } from './bridge';
 import { ContactSheet } from '../ui/ContactSheet';
-import { IconFrame, IconGuides, IconPin, IconTurntable } from '../ui/icons';
+import { ArrowsClockwiseIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
+import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
 
 const QUALITY_DPR: Record<string, number> = { draft: 1, balanced: 1.5, crisp: 2 };
@@ -92,40 +93,37 @@ export function Viewport() {
       onDrop={onDrop}
     >
       <div className={styles.cameraBar} role="toolbar" aria-label="Camera">
-        <button type="button" className={styles.tool} onClick={() => bridge.frame()} title="Frame the composition (F)">
-          <IconFrame /> <span>Frame</span>
-        </button>
-        <div className={styles.viewGroup} role="group" aria-label="Camera views">
+        <Button type="button" variant="outline" size="sm" onClick={() => bridge.frame()} title="Frame the composition (F)">
+          <FrameCornersIcon /> Frame
+        </Button>
+        <ButtonGroup aria-label="Camera views">
           {views.map(([v, label]) => (
-            <button key={v} type="button" className={styles.viewBtn} onClick={() => bridge.setView(v)} title={`${label} view`}>
+            <Button key={v} type="button" variant="outline" size="sm" className="min-w-11 font-mono" onClick={() => bridge.setView(v)} title={`${label} view`}>
               {label}
-            </button>
+            </Button>
           ))}
-        </div>
-        <button
+        </ButtonGroup>
+        <Button
           type="button"
-          className={styles.tool}
+          variant="outline"
+          size="sm"
           aria-pressed={bool(view, 'turntable')}
           onClick={() => setParam('view', 'turntable', !bool(view, 'turntable'))}
           title="Turntable (T)"
         >
-          <IconTurntable /> <span>Turntable</span>
-        </button>
-        <button type="button" className={styles.tool} aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Thirds guides (G)">
-          <IconGuides /> <span>Guides</span>
-        </button>
+          <ArrowsClockwiseIcon /> Turntable
+        </Button>
+        <Button type="button" variant="outline" size="sm" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Thirds guides (G)">
+          <GridNineIcon /> Guides
+        </Button>
         <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.tool}
-          onClick={() => useStore.getState().pin()}
-          title="Pin this frame to the contact sheet (P)"
-        >
-          <IconPin /> <span>Pin frame</span>
-        </button>
+        <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().pin()} title="Pin this frame to the contact sheet (P)">
+          <PushPinIcon /> Pin frame
+        </Button>
       </div>
 
       <div className={styles.area} ref={area}>
+        <CanvasDotPattern offset={{ x: 0, y: 0 }} scale={1} />
         <div className={styles.artboard} style={{ width: box.w, height: box.h }} data-transparent={transparent || undefined}>
           <Canvas
             className={styles.canvas}

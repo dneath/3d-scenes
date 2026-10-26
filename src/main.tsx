@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import './styles/app.css';
 import './styles/tokens.css';
 import { useStore, lookDoc } from './state/store';
 import { mergeDoc } from './state/doc';

@@ -1,15 +1,5 @@
-import { useToasts } from './toast';
-import styles from './panels.module.css';
+import { Toaster } from '../toolcraft/ui';
 
 export function Toasts() {
-  const toasts = useToasts((s) => s.toasts);
-  return (
-    <div className={styles.toasts} role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <p key={t.id} className={styles.toast} data-tone={t.tone}>
-          {t.message}
-        </p>
-      ))}
-    </div>
-  );
+  return <Toaster theme="dark" position="bottom-center" visibleToasts={3} />;
 }

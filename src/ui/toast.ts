@@ -1,13 +1,7 @@
-import { create } from 'zustand';
+// Short status messages, shown by the kit's Toaster (sonner) at the bottom of the stage.
+import { toast as sonner } from 'sonner';
 
-export type Toast = { id: number; message: string; tone: 'info' | 'error' };
-
-export const useToasts = create<{ toasts: Toast[] }>(() => ({ toasts: [] }));
-
-let id = 1;
-
-export function toast(message: string, tone: Toast['tone'] = 'info') {
-  const t = { id: id++, message, tone };
-  useToasts.setState((s) => ({ toasts: [...s.toasts.slice(-2), t] }));
-  setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })), tone === 'error' ? 7000 : 3200);
+export function toast(message: string, tone: 'info' | 'error' = 'info') {
+  if (tone === 'error') sonner.error(message, { duration: 7000 });
+  else sonner(message, { duration: 3200 });
 }

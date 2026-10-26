@@ -1,13 +1,32 @@
-import { useState } from 'react';
+// Top bar: history on the left, the two moves you make most (Shuffle and a
+// 4K still) on the right, with shortcuts and hide-panels beside them.
+import { useState, type ReactNode } from 'react';
+import {
+  ArrowArcLeftIcon,
+  ArrowArcRightIcon,
+  DownloadSimpleIcon,
+  EyeSlashIcon,
+  KeyboardIcon,
+  ShuffleIcon,
+} from '@phosphor-icons/react';
+import { Button, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger } from '../toolcraft/ui';
+import { cn } from '../toolcraft/ui/lib/utils';
 import { useStore } from '../state/store';
 import { LOCK_LABELS, type LockKey } from '../state/shuffle';
-import { IconEye, IconKeyboard, IconRedo, IconShuffle, IconUndo, IconDownload } from './icons';
 import { SHORTCUTS } from './Shortcuts';
 import { exportPng } from './ExportPanel';
 import { toast } from './toast';
-import styles from './panels.module.css';
 
-export function TopBar() {
+export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick} />}>{children}</TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function TopBar({ className }: { className?: string }) {
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const canUndo = useStore((s) => s.past.length > 0);
@@ -15,44 +34,45 @@ export function TopBar() {
   const shuffle = useStore((s) => s.shuffle);
   const locks = useStore((s) => s.locks);
   const setUiHidden = useStore((s) => s.setUiHidden);
-  const [help, setHelp] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = (Object.keys(locks) as LockKey[]).filter((k) => locks[k]);
 
   return (
-    <header className={styles.topbar}>
-      <div className={styles.brand}>
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <header className={cn('flex min-w-0 items-center gap-2 px-1', className)}>
+      <div className="flex items-center gap-2 pr-2 pl-2">
+        <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
           <circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <path d="M4.5 11.5c2.5-5 6.5-6 9-5" fill="none" stroke="var(--tungsten)" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
-        <span>Seedform</span>
+        <span className="text-sm font-semibold tracking-tight">Seedform</span>
       </div>
-      <div className={styles.history}>
-        <button type="button" className={styles.iconButton} onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">
-          <IconUndo />
-          <span className={styles.srOnly}>Undo</span>
-        </button>
-        <button type="button" className={styles.iconButton} onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)">
-          <IconRedo />
-          <span className={styles.srOnly}>Redo</span>
-        </button>
+      <div className="flex items-center gap-0.5">
+        <IconButton label="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>
+          <ArrowArcLeftIcon />
+        </IconButton>
+        <IconButton label="Redo (⇧⌘Z)" onClick={redo} disabled={!canRedo}>
+          <ArrowArcRightIcon />
+        </IconButton>
       </div>
-      <div className={styles.topActions}>
-        <button
+      <div className="ml-auto flex items-center gap-1.5">
+        <Button
           type="button"
-          className={styles.shuffle}
           onClick={shuffle}
           title={locked.length ? `Shuffle everything except ${locked.map((k) => LOCK_LABELS[k].toLowerCase()).join(', ')} (S)` : 'Shuffle every unlocked setting (S)'}
         >
-          <IconShuffle />
-          <span>Shuffle</span>
-          {locked.length ? <span className={styles.lockCount}>{locked.length} locked</span> : null}
-        </button>
-        <button
+          <ShuffleIcon weight="bold" /> Shuffle
+          {locked.length ? (
+            <span className="ml-1 rounded-sm bg-[color:color-mix(in_oklab,var(--primary-foreground)_14%,transparent)] px-1.5 py-px text-2xs font-medium">
+              {locked.length} locked
+            </span>
+          ) : null}
+        </Button>
+        <Button
           type="button"
-          className={styles.secondary}
+          variant="outline"
+          loading={busy}
           disabled={busy}
+          title="Save a 4K PNG (E)"
           onClick={async () => {
             setBusy(true);
             try {
@@ -63,34 +83,32 @@ export function TopBar() {
               setBusy(false);
             }
           }}
-          title="Save a 4K PNG (E)"
         >
-          <IconDownload /> <span className={styles.hideNarrow}>{busy ? 'Rendering…' : '4K PNG'}</span>
-        </button>
-        <div className={styles.popoverAnchor}>
-          <button type="button" className={styles.iconButton} aria-expanded={help} onClick={() => setHelp((h) => !h)} title="Keyboard shortcuts (?)">
-            <IconKeyboard />
-            <span className={styles.srOnly}>Keyboard shortcuts</span>
-          </button>
-          {help ? (
-            <div className={styles.popover} role="dialog" aria-label="Keyboard shortcuts">
-              <dl>
-                {SHORTCUTS.map(([k, d]) => (
-                  <div key={k}>
-                    <dt>
-                      <kbd>{k}</kbd>
-                    </dt>
-                    <dd>{d}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ) : null}
-        </div>
-        <button type="button" className={styles.iconButton} onClick={() => setUiHidden(true)} title="Hide panels (H)">
-          <IconEye />
-          <span className={styles.srOnly}>Hide panels</span>
-        </button>
+          <DownloadSimpleIcon /> <span className="max-[1100px]:hidden">4K PNG</span>
+        </Button>
+        <Popover>
+          <Tooltip>
+            <TooltipTrigger render={<PopoverTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Keyboard shortcuts (?)" />} />}>
+              <KeyboardIcon />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Keyboard shortcuts (?)</TooltipContent>
+          </Tooltip>
+          <PopoverContent align="end" className="w-80">
+            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+              {SHORTCUTS.map(([k, d]) => (
+                <div key={k} className="contents">
+                  <dt>
+                    <kbd className="rounded-sm border border-[color:color-mix(in_oklab,var(--border)_18%,transparent)] px-1.5 py-0.5 font-mono text-2xs whitespace-nowrap">{k}</kbd>
+                  </dt>
+                  <dd className="m-0 text-[color:color-mix(in_oklab,var(--foreground)_80%,transparent)]">{d}</dd>
+                </div>
+              ))}
+            </dl>
+          </PopoverContent>
+        </Popover>
+        <IconButton label="Hide panels (H)" onClick={() => setUiHidden(true)}>
+          <EyeSlashIcon />
+        </IconButton>
       </div>
     </header>
   );

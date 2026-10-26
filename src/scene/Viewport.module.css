@@ -4,66 +4,33 @@
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   min-width: 0;
   min-height: 0;
-  background: var(--drape);
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  border-radius: var(--radius-lg, 8px);
+  background: oklch(0.17 0 0);
+}
+
+/* Panels hidden: the stage takes the window edge to edge. */
+:global([data-hidden]) > .stage {
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 900px) {
+  .stage {
+    order: 1;
+    height: 64vh;
+  }
 }
 
 .cameraBar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 16px 0;
+  padding: 10px 12px 0;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-}
-
-.tool,
-.viewBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: var(--text-s);
-  white-space: nowrap;
-}
-
-.tool:hover,
-.viewBtn:hover {
-  background: var(--rail-hover);
-  color: var(--ink);
-}
-
-.tool[aria-pressed='true'] {
-  color: var(--tungsten);
-  border-color: var(--tungsten);
-  background: var(--tungsten-soft);
-}
-
-.viewGroup {
-  display: inline-flex;
-}
-
-.viewGroup .viewBtn {
-  border-radius: 0;
-  margin-left: -1px;
-  min-width: 40px;
-  justify-content: center;
-  font-family: var(--font-num);
-  font-size: var(--text-xs);
-}
-
-.viewGroup .viewBtn:first-child {
-  border-radius: var(--radius-s) 0 0 var(--radius-s);
-  margin-left: 0;
-}
-
-.viewGroup .viewBtn:last-child {
-  border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
 
 .spacer {
@@ -189,7 +156,7 @@
   margin: 0;
   text-align: center;
   color: var(--ink);
-  font-size: var(--text-l);
+  font-size: var(--stage-text-l);
   line-height: 1.45;
   text-wrap: balance;
 }
@@ -201,7 +168,7 @@
   padding: 0 16px 8px;
   color: var(--ink-3);
   font-family: var(--font-num);
-  font-size: var(--text-xs);
+  font-size: var(--stage-text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   min-width: 0;

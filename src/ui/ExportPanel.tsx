@@ -1,17 +1,16 @@
 // Output: still images at wallpaper sizes, 3D files for DCC apps, and the
 // look itself as JSON so it can be reopened or shared.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { aspectRatio } from '../state/doc';
 import { renderImage, exportModel, type ModelFormat } from '../scene/exporters';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
-import { Section } from './Section';
-import { Menu, Segmented, Switch } from './controls/Fields';
-import { IconCopy, IconDownload, IconUpload } from './icons';
+import { CopyIcon, DownloadSimpleIcon, FolderOpenIcon } from '@phosphor-icons/react';
+import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl, SwitchControl } from '../toolcraft/ui';
+import { Note, Row, Section } from './Section';
 import { toast } from './toast';
 import { intakeFile } from '../lib/intake';
-import styles from './panels.module.css';
 
 const SIZES: [string, string][] = [
   ['1920', 'HD · 1920'],
@@ -60,8 +59,10 @@ export function ExportPanel() {
   const [bake, setBake] = useState(true);
   const [bakeSize, setBakeSize] = useState('1024');
   const [busy, setBusy] = useState<string | null>(null);
+  const openLook = useRef<HTMLInputElement>(null);
   const [w, h] = imageSize(String(doc.view.aspect), Number(size));
   const formatNote = FORMATS.find((f) => f.value === format)?.note;
+  const rich = format === 'glb' || format === 'gltf' || format === 'usdz';
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -79,115 +80,137 @@ export function ExportPanel() {
   return (
     <>
       <Section title="Image">
-        <Menu label="Size" value={size} options={SIZES.map(([value, label]) => ({ value, label }))} onChange={setSize} />
-        <p className={styles.meta}>
+        <Row>
+          <SelectControl name="Size" value={size} options={SIZES.map(([value, label]) => ({ value, label }))} onValueChange={setSize} />
+        </Row>
+        <Note>
           {w} × {h} px · {String(doc.view.aspect)} · PNG
-        </p>
-        <Switch label="Transparent" value={transparent} onChange={setTransparent} hint="Leaves the backdrop out so the image has an alpha channel." />
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={!!busy}
-          onClick={() => run('png', () => exportPng(Number(size), transparent))}
-        >
-          <IconDownload /> {busy === 'png' ? 'Rendering…' : 'Save PNG'}
-        </button>
+        </Note>
+        <Toggle label="Transparent" checked={transparent} onChange={setTransparent} hint="Leaves the backdrop out so the image has an alpha channel." />
+        <Row>
+          <Button type="button" className="w-full" loading={busy === 'png'} disabled={!!busy} onClick={() => run('png', () => exportPng(Number(size), transparent))}>
+            <DownloadSimpleIcon /> Save PNG
+          </Button>
+        </Row>
       </Section>
 
       <Section title="3D file">
-        <Menu label="Format" value={format} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} onChange={(v) => setFormat(v as ModelFormat)} />
-        <p className={styles.meta}>{formatNote}</p>
-        {format === 'glb' || format === 'gltf' || format === 'usdz' ? (
-          <>
-            <Switch label="Bake patterns" value={bake} onChange={setBake} hint="Renders each pattern into a texture so it survives the trip into other apps." />
-            {bake ? (
-              <Segmented
-                label="Texture size"
-                value={bakeSize}
-                options={[
-                  { value: '1024', label: '1K' },
-                  { value: '2048', label: '2K' },
-                  { value: '4096', label: '4K' },
-                ]}
-                onChange={setBakeSize}
-              />
-            ) : null}
-            <Switch label="Camera" value={withCamera} onChange={setWithCamera} hint="Includes the current camera so the DCC app opens on the same framing." />
-            <Switch label="Lights" value={withLights} onChange={setWithLights} hint="Adds the key and rim lights. Most artists relight in their renderer." />
-          </>
+        <Row>
+          <SelectControl name="Format" value={format} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} onValueChange={(v) => setFormat(v as ModelFormat)} />
+        </Row>
+        <Note>{formatNote}</Note>
+        {rich ? <Toggle label="Bake patterns" checked={bake} onChange={setBake} hint="Renders each pattern into a texture so it survives the trip into other apps." /> : null}
+        {rich && bake ? (
+          <Row>
+            <SegmentedControl
+              name="Texture size"
+              value={bakeSize}
+              options={[
+                { value: '1024', label: '1K' },
+                { value: '2048', label: '2K' },
+                { value: '4096', label: '4K' },
+              ]}
+              onValueChange={setBakeSize}
+            />
+          </Row>
         ) : null}
-        <Switch label="Stage" value={withStage} onChange={setWithStage} />
-        <Switch label="Particles" value={withParticles} onChange={setWithParticles} hint="Droplets and confetti. Dust is preview-only." />
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={!!busy}
-          onClick={() =>
-            run('model', async () => {
-              toast(`Building ${format.toUpperCase()}…`);
-              await new Promise((r) => setTimeout(r, 30));
-              const blob = await exportModel(format, {
-                camera: withCamera,
-                lights: withLights,
-                stage: withStage,
-                particles: withParticles,
-                bake,
-                bakeSize: Number(bakeSize),
-              });
-              const result = await saveFile(`${slug(doc)}.${format}`, blob);
-              if (result === 'saved') toast(`Saved ${format.toUpperCase()} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
-            })
-          }
-        >
-          <IconDownload /> {busy === 'model' ? 'Exporting…' : `Save ${format.toUpperCase()}`}
-        </button>
-        {insideArtifact() ? <p className={styles.meta}>In this preview, 3D files arrive inside a .zip.</p> : null}
-      </Section>
-
-      <Section title="Look">
-        <p className={styles.meta}>Every setting except imported files, as JSON. Open it again by dropping it on the canvas.</p>
-        <div className={styles.buttonRow}>
-          <button
+        {rich ? <Toggle label="Camera" checked={withCamera} onChange={setWithCamera} hint="Includes the current camera so the 3D app opens on the same framing." /> : null}
+        {rich ? <Toggle label="Lights" checked={withLights} onChange={setWithLights} hint="Adds the key and rim lights. Most artists relight in their renderer." /> : null}
+        <Toggle label="Stage" checked={withStage} onChange={setWithStage} />
+        <Toggle label="Particles" checked={withParticles} onChange={setWithParticles} hint="Droplets and confetti. Dust, embers and fuzz are preview-only." />
+        <Row>
+          <Button
             type="button"
-            className={styles.secondary}
+            className="w-full"
+            loading={busy === 'model'}
+            disabled={!!busy}
             onClick={() =>
-              run('look', async () => {
-                const r = await saveFile(`${slug(doc)}.json`, new Blob([lookJson()], { type: 'application/json' }));
-                if (r === 'saved') toast('Saved look');
+              run('model', async () => {
+                toast(`Building ${format.toUpperCase()}…`);
+                await new Promise((r) => setTimeout(r, 30));
+                const blob = await exportModel(format, {
+                  camera: withCamera,
+                  lights: withLights,
+                  stage: withStage,
+                  particles: withParticles,
+                  bake,
+                  bakeSize: Number(bakeSize),
+                });
+                const result = await saveFile(`${slug(doc)}.${format}`, blob);
+                if (result === 'saved') toast(`Saved ${format.toUpperCase()} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
               })
             }
           >
-            <IconDownload /> Save look
-          </button>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(lookJson());
-                toast('Copied look JSON');
-              } catch {
-                toast('Copy was blocked here. Use Save look instead.', 'error');
+            <DownloadSimpleIcon /> Save {format.toUpperCase()}
+          </Button>
+        </Row>
+        {insideArtifact() ? <Note>In this preview, 3D files arrive inside a .zip.</Note> : null}
+      </Section>
+
+      <Section title="Look">
+        <Note>Every setting except imported files, as JSON. Open it again here or by dropping it on the canvas.</Note>
+        <Row>
+          <div className="grid grid-cols-3 gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                run('look', async () => {
+                  const r = await saveFile(`${slug(doc)}.json`, new Blob([lookJson()], { type: 'application/json' }));
+                  if (r === 'saved') toast('Saved look');
+                })
               }
-            }}
-          >
-            <IconCopy /> Copy JSON
-          </button>
-          <label className={styles.secondary}>
-            <input
-              type="file"
-              accept=".json,application/json"
-              hidden
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) await intakeFile(f);
+            >
+              <DownloadSimpleIcon /> Save
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(lookJson());
+                  toast('Copied look JSON');
+                } catch {
+                  toast('Copy was blocked here. Use Save instead.', 'error');
+                }
               }}
-            />
-            <IconUpload /> Open look
-          </label>
-        </div>
+            >
+              <CopyIcon /> Copy
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => openLook.current?.click()}>
+              <FolderOpenIcon /> Open
+            </Button>
+          </div>
+          <input
+            ref={openLook}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) await intakeFile(f);
+            }}
+          />
+        </Row>
       </Section>
     </>
+  );
+}
+
+function Toggle({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+  const control = <SwitchControl name={label} checked={checked} onCheckedChange={onChange} />;
+  return (
+    <Row>
+      {hint ? (
+        <ControlFieldLabelHelpProvider label={label} help={hint}>
+          {control}
+        </ControlFieldLabelHelpProvider>
+      ) : (
+        control
+      )}
+    </Row>
   );
 }
