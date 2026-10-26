@@ -17,6 +17,8 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   Vector3,
+  AdditiveBlending,
+  NormalBlending,
 } from 'three';
 import { useThree } from '@react-three/fiber';
 import { useDoc } from '../state/store';
@@ -235,20 +237,38 @@ function Particles() {
     return pts;
   }, [kind, seed, count, spread, bounds]);
 
+  const pointColor = str(atmo, 'particleColor', '#ffffff');
   const dustGeometry = useMemo(() => {
-    if (!layout || kind !== 'dust') return null;
+    if (!layout || (kind !== 'dust' && kind !== 'embers')) return null;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(layout.flatMap((l) => l.p.toArray())), 3));
+    if (kind === 'embers') {
+      // Sparks vary from hot near-white to deep coals so the field reads as fire, not dust.
+      const base = new Color(pointColor);
+      const hot = new Color('#fff3c9');
+      const coal = new Color('#ff3a0a');
+      const cols = new Float32Array(layout.length * 3);
+      layout.forEach((l, i) => {
+        const c = base.clone().lerp(l.s > 0.5 ? hot : coal, Math.abs(l.s - 0.5) * 1.4).multiplyScalar(0.6 + l.s * 2.2);
+        cols.set([c.r, c.g, c.b], i * 3);
+      });
+      g.setAttribute('color', new BufferAttribute(cols, 3));
+    }
     return g;
-  }, [layout, kind]);
+  }, [layout, kind, pointColor]);
   useEffect(() => () => dustGeometry?.dispose(), [dustGeometry]);
 
   const dustMaterial = useMemo(() => new PointsMaterial({ map: dotTexture(), transparent: true, depthWrite: false, sizeAttenuation: true }), []);
   useLayoutEffect(() => {
-    dustMaterial.color.set(str(atmo, 'particleColor', '#ffffff'));
-    dustMaterial.size = 0.09 * size;
+    const embers = kind === 'embers';
+    if (dustMaterial.vertexColors !== embers || (dustMaterial.blending === AdditiveBlending) !== embers) dustMaterial.needsUpdate = true;
+    dustMaterial.vertexColors = embers;
+    dustMaterial.blending = embers ? AdditiveBlending : NormalBlending;
+    dustMaterial.color.set(embers ? '#ffffff' : pointColor);
+    dustMaterial.size = (embers ? 0.14 : 0.09) * size;
+    dustMaterial.toneMapped = false;
     bridge.invalidate();
-  }, [atmo, size, dustMaterial]);
+  }, [pointColor, size, dustMaterial, kind]);
 
   const droplet = useMemo(
     () => ({
@@ -265,8 +285,8 @@ function Particles() {
   useEffect(() => () => confettiMats.forEach((m) => m.dispose()), [confettiMats]);
 
   if (!layout) return null;
-  if (kind === 'dust' && dustGeometry)
-    return <points geometry={dustGeometry} material={dustMaterial} userData={{ noExport: true }} name="Dust" />;
+  if ((kind === 'dust' || kind === 'embers') && dustGeometry)
+    return <points geometry={dustGeometry} material={dustMaterial} userData={{ noExport: true }} name={kind === 'embers' ? 'Embers' : 'Dust'} />;
   return (
     <group name={kind === 'droplets' ? 'Droplets' : 'Confetti'}>
       {layout.map((l, i) =>

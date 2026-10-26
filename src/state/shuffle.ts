@@ -6,7 +6,7 @@ import { GENERATORS } from '../generators';
 import type { Doc } from './doc';
 import { PALETTES } from './looks';
 import type { ParamDef, Values } from './params';
-import { ATMOSPHERE, BACKGROUND, EFFECTS, ENV_PRESETS, FINISHES, GRADE, LIGHTING, MATERIAL, PATTERN } from './sections';
+import { ATMOSPHERE, BACKGROUND, EFFECTS, ENV_PRESETS, FINISHES, FUZZ, GRADE, LIGHTING, MATERIAL, PATTERN } from './sections';
 
 export type LockKey = 'shape' | 'palette' | 'material' | 'pattern' | 'lighting' | 'world' | 'lens';
 
@@ -14,7 +14,7 @@ export const LOCK_LABELS: Record<LockKey, string> = {
   shape: 'Shape',
   palette: 'Palette',
   material: 'Material',
-  pattern: 'Pattern',
+  pattern: 'Pattern & fuzz',
   lighting: 'Light',
   world: 'Backdrop & atmosphere',
   lens: 'Effects & grade',
@@ -66,6 +66,7 @@ export function shuffleDoc(doc: Doc, locks: Record<LockKey, boolean>): Doc {
 
   if (!locks.pattern) {
     next.pattern = randomizeValues(PATTERN, doc.pattern, rng);
+    next.fuzz = randomizeValues(FUZZ, doc.fuzz, rng);
     if (next.pattern.cutout === true && Number(next.material.transmission) > 0) next.pattern.cutout = false;
   }
 

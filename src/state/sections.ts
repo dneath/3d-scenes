@@ -22,9 +22,10 @@ export const COLOR: ParamDef[] = [
       ['sequence', 'Sequence'],
       ['surface', 'Along surface'],
       ['spatial', 'Across space'],
+      ['shaded', 'Shaded'],
     ],
     'sequence',
-    { hint: 'How palette colors land on objects. Sequence blends through the palette object by object; Along surface paints each object end to end; Across space sweeps one gradient through the whole scene.' },
+    { hint: 'How palette colors land on objects. Sequence blends through the palette object by object; Along surface paints each object end to end; Across space sweeps one gradient through the whole scene; Shaded gives each object a soft top-to-bottom blend, like Fluent illustrations.' },
   ),
   select(
     'axis',
@@ -41,22 +42,23 @@ export const COLOR: ParamDef[] = [
   range('offset', 'Offset', 0, 1, 0, { step: 0.01, hint: 'Rotates where the palette starts.' }),
   range('spread', 'Spread', 0.2, 3, 1, {
     step: 0.01,
-    when: (v) => v.mode === 'surface' || v.mode === 'spatial',
+    when: (v) => v.mode === 'surface' || v.mode === 'spatial' || v.mode === 'shaded',
     hint: 'How many times the gradient runs across each object or the scene.',
   }),
   range('jitter', 'Jitter', 0, 1, 0, { step: 0.01, rand: [0, 0.3], hint: 'Small per-object lightness variation.' }),
 ];
 
 export const FINISHES: Record<string, Record<string, number | boolean>> = {
-  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1 },
-  satin: { roughness: 0.38, metalness: 0, clearcoat: 0.2, transmission: 0, iridescence: 0, sheen: 0.8, sheenRoughness: 0.35, emissive: 0, opacity: 1 },
-  gloss: { roughness: 0.12, metalness: 0, clearcoat: 1, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1 },
-  glass: { roughness: 0.06, metalness: 0, clearcoat: 1, transmission: 1, thickness: 1.2, ior: 1.5, dispersion: 0.25, iridescence: 0, sheen: 0, emissive: 0, opacity: 1 },
-  frosted: { roughness: 0.42, metalness: 0, clearcoat: 0.3, transmission: 1, thickness: 2, ior: 1.45, dispersion: 0.1, iridescence: 0, sheen: 0, emissive: 0, opacity: 1 },
-  metal: { roughness: 0.22, metalness: 1, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1 },
-  pearl: { roughness: 0.25, metalness: 0.1, clearcoat: 1, transmission: 0, iridescence: 1, filmThickness: 520, sheen: 0, emissive: 0, opacity: 1 },
-  velvet: { roughness: 1, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 1, sheenRoughness: 0.75, emissive: 0, opacity: 1 },
-  neon: { roughness: 0.4, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 2.2, opacity: 1 },
+  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  satin: { roughness: 0.38, metalness: 0, clearcoat: 0.2, transmission: 0, iridescence: 0, sheen: 0.8, sheenRoughness: 0.35, emissive: 0, opacity: 1, anisotropy: 0 },
+  silk: { roughness: 0.3, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0.7, sheenRoughness: 0.3, emissive: 0, opacity: 1, anisotropy: 0.85 },
+  gloss: { roughness: 0.12, metalness: 0, clearcoat: 1, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  glass: { roughness: 0.06, metalness: 0, clearcoat: 1, transmission: 1, thickness: 1.2, ior: 1.5, dispersion: 0.25, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  frosted: { roughness: 0.42, metalness: 0, clearcoat: 0.3, transmission: 1, thickness: 2, ior: 1.45, dispersion: 0.1, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  metal: { roughness: 0.22, metalness: 1, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  pearl: { roughness: 0.25, metalness: 0.1, clearcoat: 1, transmission: 0, iridescence: 1, filmThickness: 520, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
+  velvet: { roughness: 1, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 1, sheenRoughness: 0.75, emissive: 0, opacity: 1, anisotropy: 0 },
+  neon: { roughness: 0.4, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 2.2, opacity: 1, anisotropy: 0 },
 };
 
 const transmissive = (v: Record<string, unknown>) => Number(v.transmission) > 0;
@@ -86,7 +88,30 @@ export const MATERIAL: ParamDef[] = [
   }),
   range('sheen', 'Sheen', 0, 1, 0.8, { step: 0.01, hint: 'Soft fabric-like glow at grazing angles.' }),
   range('sheenRoughness', 'Sheen spread', 0, 1, 0.35, { step: 0.01, when: (v) => Number(v.sheen) > 0 }),
+  range('anisotropy', 'Anisotropy', 0, 1, 0, { step: 0.01, rand: false, hint: 'Stretches highlights along the surface like brushed metal or woven silk.' }),
   range('emissive', 'Self glow', 0, 4, 0, { step: 0.01, rand: false }),
+  range('rimGlow', 'Edge glow', 0, 4, 0, { step: 0.01, rand: [0, 0.6], hint: 'Lights silhouettes and folding edges from within, like embers or backlit fabric.' }),
+  select(
+    'rimFrom',
+    'Edge color',
+    [
+      ['light', 'Lighter'],
+      ['next', 'Next in palette'],
+      ['custom', 'Custom'],
+    ],
+    'light',
+    { when: (v) => Number(v.rimGlow) > 0 },
+  ),
+  color('rimColor', 'Edge tint', '#ffd27a', { when: (v) => Number(v.rimGlow) > 0 && v.rimFrom === 'custom' }),
+  range('rimPower', 'Edge width', 0.5, 8, 2.5, { step: 0.01, when: (v) => Number(v.rimGlow) > 0, hint: 'Lower values spread the glow further across the surface.' }),
+  select(
+    'accent',
+    'Accent finish',
+    [['none', 'None'], ...Object.keys(FINISHES).map((k) => [k, k[0].toUpperCase() + k.slice(1)] as [string, string])],
+    'none',
+    { rand: ['none', 'none', 'glass', 'gloss', 'pearl', 'metal'], hint: 'A second finish for some objects, for contrast. The hero object (orb, sun, largest form) takes it first. Accent objects skip the pattern.' },
+  ),
+  range('accentShare', 'Accent share', 0, 1, 0.25, { step: 0.01, when: (v) => v.accent !== 'none', rand: [0.1, 0.4] }),
   range('opacity', 'Opacity', 0.05, 1, 1, { step: 0.01, rand: false }),
   toggle('flat', 'Faceted', false, { rand: 0.05 }),
   toggle('wireframe', 'Wireframe', false, { rand: false }),
@@ -238,6 +263,7 @@ export const ATMOSPHERE: ParamDef[] = [
       ['dust', 'Dust'],
       ['droplets', 'Droplets'],
       ['confetti', 'Confetti'],
+      ['embers', 'Embers'],
     ],
     'none',
     { rand: ['none', 'none', 'dust', 'droplets'] },
@@ -245,7 +271,7 @@ export const ATMOSPHERE: ParamDef[] = [
   range('particleCount', 'Count', 4, 600, 120, { step: 1, digits: 0, when: (v) => v.particles !== 'none', rand: [40, 260] }),
   range('particleSize', 'Size', 0.1, 3, 1, { step: 0.01, when: (v) => v.particles !== 'none' }),
   range('particleSpread', 'Spread', 0.5, 3, 1.4, { step: 0.01, when: (v) => v.particles !== 'none' }),
-  color('particleColor', 'Particle color', '#ffffff', { when: (v) => v.particles === 'dust' }),
+  color('particleColor', 'Particle color', '#ffffff', { when: (v) => v.particles === 'dust' || v.particles === 'embers' }),
 ];
 
 export const TONE_MAPS: [string, string][] = [
@@ -308,7 +334,17 @@ export const ASPECTS: [string, string][] = [
 
 export const VIEW: ParamDef[] = [
   select('aspect', 'Frame', ASPECTS, '16:9', { rand: false }),
-  range('fov', 'Lens', 12, 90, 32, { step: 1, unit: '°', digits: 0, rand: false, hint: 'Field of view. Low values flatten perspective like a telephoto lens.' }),
+  select(
+    'projection',
+    'Camera',
+    [
+      ['perspective', 'Perspective'],
+      ['iso', 'Isometric'],
+    ],
+    'perspective',
+    { display: 'segmented', rand: false, hint: 'Isometric uses an orthographic lens: parallel lines stay parallel, like architectural drawings.' },
+  ),
+  range('fov', 'Lens', 12, 90, 32, { step: 1, unit: '°', digits: 0, rand: false, when: (v) => v.projection !== 'iso', hint: 'Field of view. Low values flatten perspective like a telephoto lens.' }),
   toggle('turntable', 'Turntable', false, { rand: false }),
   range('turntableSpeed', 'Speed', 0.1, 4, 0.8, { step: 0.01, when: (v) => v.turntable === true, rand: false }),
   select(
@@ -351,3 +387,51 @@ export const IMPORTED: ParamDef[] = [
   range('scaleJitter', 'Size jitter', 0, 1, 0.3, { step: 0.01, when: (v) => v.arrange === 'scatter' || v.arrange === 'grid' }),
   range('size', 'Fit size', 1, 10, 5, { step: 0.1, rand: false }),
 ];
+
+const fuzzy = (v: Record<string, unknown>) => v.enabled === true;
+
+export const FUZZ: ParamDef[] = [
+  toggle('enabled', 'Fuzz', false, { rand: 0.15, hint: 'Grows hair, grass, moss or velvet pile out of the surface.' }),
+  select(
+    'style',
+    'Style',
+    [
+      ['velvet', 'Velvet'],
+      ['moss', 'Moss'],
+      ['grass', 'Grass'],
+      ['fur', 'Fur'],
+    ],
+    'moss',
+    { when: fuzzy, hint: 'Starting points for length, density and clumping.' },
+  ),
+  range('length', 'Length', 0.005, 0.8, 0.12, { step: 0.001, digits: 3, when: fuzzy, rand: [0.03, 0.25] }),
+  range('density', 'Density', 10, 400, 90, { step: 1, digits: 0, when: fuzzy, hint: 'Strands across the short side of each object.' }),
+  range('thickness', 'Strand width', 0.1, 1, 0.75, { step: 0.01, when: fuzzy }),
+  range('clump', 'Clumping', 0, 1, 0.35, { step: 0.01, when: fuzzy, hint: 'Gathers strands into tufts.' }),
+  range('droop', 'Droop', -1, 1, 0.15, { step: 0.01, bipolar: true, when: fuzzy, hint: 'Bends tips down (+) or up (−).' }),
+  range('layers', 'Quality', 8, 64, 32, { step: 1, digits: 0, when: fuzzy, rand: false, hint: 'More shells look finer and cost more to draw.' }),
+  select(
+    'tipFrom',
+    'Tip color',
+    [
+      ['light', 'Lighter'],
+      ['next', 'Next in palette'],
+      ['custom', 'Custom'],
+    ],
+    'light',
+    { when: fuzzy },
+  ),
+  color('tipColor', 'Tip tint', '#d9f08a', { when: (v) => fuzzy(v) && v.tipFrom === 'custom' }),
+  range('rootShade', 'Root shade', 0, 1, 0.55, { step: 0.01, when: fuzzy, hint: 'Darkens the base of each strand for depth.' }),
+  range('speckle', 'Speckle', 0, 1, 0, { step: 0.01, when: fuzzy, rand: [0, 0.3], hint: 'Tiny contrasting tips, like flowers in moss or frost in snow.' }),
+  color('speckleColor', 'Speckle color', '#ffb45a', { when: (v) => fuzzy(v) && Number(v.speckle) > 0 }),
+  range('share', 'Coverage', 0, 1, 1, { step: 0.01, when: fuzzy, hint: 'Share of objects that grow fuzz, starting with the first (front) one.' }),
+  toggle('onPattern', 'Grow on pattern', false, { when: fuzzy, rand: false, hint: 'Only grows where the Pattern prints, for patchy flocking.' }),
+];
+
+export const FUZZ_STYLES: Record<string, Record<string, number>> = {
+  velvet: { length: 0.03, density: 180, thickness: 0.9, clump: 0.05, droop: 0 },
+  moss: { length: 0.12, density: 110, thickness: 0.85, clump: 0.5, droop: 0.1 },
+  grass: { length: 0.3, density: 70, thickness: 0.7, clump: 0.3, droop: 0.35 },
+  fur: { length: 0.22, density: 120, thickness: 0.6, clump: 0.6, droop: 0.55 },
+};

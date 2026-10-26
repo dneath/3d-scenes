@@ -9,10 +9,12 @@ import {
   DirectionalLight,
   DoubleSide,
   Group,
+  Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   NoBlending,
   Object3D,
+  OrthographicCamera,
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
@@ -26,7 +28,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
-import { bridge } from './bridge';
+import { bridge, isPerspective } from './bridge';
 import type { SurfaceMaterial } from './materials';
 import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 
@@ -40,15 +42,19 @@ export async function renderImage(width: number, height: number, opts: { transpa
 
   const prevSize = gl.getSize(new Vector2());
   const prevRatio = gl.getPixelRatio();
-  const prevAspect = camera.aspect;
+  const persp = isPerspective(camera) ? camera : null;
+  const prevAspect = persp?.aspect ?? 1;
   const prevBackground = scene.background;
   const prevClear = gl.getClearAlpha();
 
   try {
     gl.setPixelRatio(1);
     composer.setSize(width, height, false);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    // Orthographic frusta are in preview pixels and the export keeps the same aspect, so only perspective needs updating.
+    if (persp) {
+      persp.aspect = width / height;
+      persp.updateProjectionMatrix();
+    }
     bridge.setExportScale(width / Math.max(1, prevSize.x * prevRatio));
     if (opts.transparent) {
       scene.background = null;
@@ -64,8 +70,10 @@ export async function renderImage(width: number, height: number, opts: { transpa
     bridge.setExportScale(1);
     gl.setPixelRatio(prevRatio);
     composer.setSize(prevSize.x, prevSize.y, false);
-    camera.aspect = prevAspect;
-    camera.updateProjectionMatrix();
+    if (persp) {
+      persp.aspect = prevAspect;
+      persp.updateProjectionMatrix();
+    }
     bridge.invalidate();
   }
 }
@@ -247,15 +255,15 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
     group.position.copy(src.position);
     group.quaternion.copy(src.quaternion);
     group.scale.copy(src.scale);
-    src.children.forEach((child) => {
+    const toLocal = new Matrix4().copy(src.matrixWorld).invert();
+    src.traverse((child) => {
       const mesh = child as Mesh;
-      if (!mesh.isMesh) return;
+      // Fuzz shells and dust are shader effects with no meaningful geometry outside Seedform.
+      if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || mesh.userData.noExport) return;
       const { material, geometry, textures } = exportMaterial(mesh.material as Material, mesh.geometry, opts);
       const out = new Mesh(geometry, material);
       out.name = mesh.name;
-      out.position.copy(mesh.position);
-      out.quaternion.copy(mesh.quaternion);
-      out.scale.copy(mesh.scale);
+      new Matrix4().multiplyMatrices(toLocal, mesh.matrixWorld).decompose(out.position, out.quaternion, out.scale);
       group.add(out);
       if (material !== mesh.material) disposables.push(material);
       if (geometry !== mesh.geometry) disposables.push(geometry);
@@ -285,7 +293,14 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   }
 
   if (opts.camera && camera) {
-    const cam = new PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
+    let cam: PerspectiveCamera | OrthographicCamera;
+    if (isPerspective(camera)) {
+      cam = new PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
+    } else {
+      // Bake zoom into the frustum so DCC apps see world units.
+      const z = camera.zoom;
+      cam = new OrthographicCamera(camera.left / z, camera.right / z, camera.top / z, camera.bottom / z, camera.near, camera.far);
+    }
     cam.name = 'Seedform Camera';
     cam.position.copy(camera.position);
     cam.quaternion.copy(camera.quaternion);

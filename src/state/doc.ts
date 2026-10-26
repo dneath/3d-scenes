@@ -9,6 +9,7 @@ import {
   COLOR,
   COMPOSITION,
   EFFECTS,
+  FUZZ,
   GRADE,
   LIGHTING,
   MATERIAL,
@@ -17,7 +18,8 @@ import {
 } from './sections';
 
 export type Vec3 = [number, number, number];
-export type CameraPose = { position: Vec3; target: Vec3 };
+/** `height` is the visible world height for the isometric (orthographic) camera. */
+export type CameraPose = { position: Vec3; target: Vec3; height?: number };
 
 export type SectionKey =
   | 'composition'
@@ -29,7 +31,8 @@ export type SectionKey =
   | 'atmosphere'
   | 'effects'
   | 'grade'
-  | 'view';
+  | 'view'
+  | 'fuzz';
 
 export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   composition: COMPOSITION,
@@ -42,6 +45,7 @@ export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   effects: EFFECTS,
   grade: GRADE,
   view: VIEW,
+  fuzz: FUZZ,
 };
 
 export type Doc = {
@@ -101,7 +105,11 @@ export function mergeDoc(base: Doc, patch: DeepPartialDoc | null | undefined): D
     if (stops.length >= 2) out.stops = stops;
   }
   if (patch.camera && isVec3(patch.camera.position) && isVec3(patch.camera.target))
-    out.camera = { position: patch.camera.position.slice(0, 3) as Vec3, target: patch.camera.target.slice(0, 3) as Vec3 };
+    out.camera = {
+      position: patch.camera.position.slice(0, 3) as Vec3,
+      target: patch.camera.target.slice(0, 3) as Vec3,
+      ...(typeof patch.camera.height === 'number' && Number.isFinite(patch.camera.height) && patch.camera.height > 0 ? { height: patch.camera.height } : {}),
+    };
   for (const k of Object.keys(SECTION_DEFS) as SectionKey[]) {
     const p = patch[k];
     if (p && typeof p === 'object') out[k] = { ...base[k], ...clean(base[k], p) };

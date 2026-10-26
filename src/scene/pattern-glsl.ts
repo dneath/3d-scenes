@@ -29,6 +29,9 @@ uniform float sfGloss;
 uniform float sfGlow;
 uniform float sfCut;
 uniform float sfOn;
+uniform float sfRim;
+uniform vec3 sfRimColor;
+uniform float sfRimPower;
 `;
 
 export const PATTERN_FN_GLSL = /* glsl */ `

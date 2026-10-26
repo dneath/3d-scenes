@@ -16,6 +16,7 @@ import { mixHex, samplePalette, type RGB } from '../lib/color';
 import type { GenItem } from '../generators';
 import { bool, num, str, type Values } from '../state/params';
 import { PATTERN_FN_GLSL, PATTERN_INDEX, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
+import { FINISHES } from '../state/sections';
 
 export type PatternUniforms = {
   sfPatType: IUniform<number>;
@@ -31,6 +32,9 @@ export type PatternUniforms = {
   sfGlow: IUniform<number>;
   sfCut: IUniform<number>;
   sfOn: IUniform<number>;
+  sfRim: IUniform<number>;
+  sfRimColor: IUniform<Color>;
+  sfRimPower: IUniform<number>;
 };
 
 export type SurfaceMaterial = MeshPhysicalMaterial & { userData: { sf: PatternUniforms; surface: true } };
@@ -50,6 +54,9 @@ export function createPatternUniforms(): PatternUniforms {
     sfGlow: { value: 0 },
     sfCut: { value: 0 },
     sfOn: { value: 0 },
+    sfRim: { value: 0 },
+    sfRimColor: { value: new Color('#ffffff') },
+    sfRimPower: { value: 2.5 },
   };
 }
 
@@ -58,7 +65,7 @@ export function createSurfaceMaterial(): SurfaceMaterial {
   const sf = createPatternUniforms();
   mat.userData = { sf, surface: true };
   mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
-  mat.customProgramCacheKey = () => 'seedform-surface-v1';
+  mat.customProgramCacheKey = () => 'seedform-surface-v2';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf);
     shader.fragmentShader = shader.fragmentShader
@@ -89,7 +96,13 @@ export function createSurfaceMaterial(): SurfaceMaterial {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>\n totalEmissiveRadiance += sfInk * sfM * sfGlow;`,
+        /* glsl */ `#include <emissivemap_fragment>
+        totalEmissiveRadiance += sfInk * sfM * sfGlow;
+        if (sfRim > 0.0) {
+          // Fresnel edge glow: strongest where the surface turns away from the camera.
+          float sfFacing = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+          totalEmissiveRadiance += sfRimColor * pow(1.0 - sfFacing, sfRimPower) * sfRim;
+        }`,
       );
   };
   return mat;
@@ -102,6 +115,13 @@ export type ItemPaint = {
   ink: Color;
   vertexColors: boolean;
   patterned: boolean;
+  /** Takes the accent finish instead of the base finish. */
+  accent: boolean;
+  /** Grows fuzz shells. */
+  fuzz: boolean;
+  /** Fuzz tip and edge-glow colors resolved from the palette. */
+  tipHex: string;
+  rimHex: string;
 };
 
 const WHITE = new Color(1, 1, 1);
@@ -122,6 +142,8 @@ export function paintItems(
   pattern: Values,
   seed: number,
   bounds: { min: [number, number, number]; max: [number, number, number] },
+  material: Values = {},
+  fuzz: Values = {},
 ): { paints: ItemPaint[]; geometries: BufferGeometry[]; clones: BufferGeometry[] } {
   const mode = str(colorVals, 'mode', 'sequence');
   const offset = num(colorVals, 'offset', 0);
@@ -134,7 +156,12 @@ export function paintItems(
   const n = Math.max(1, colors.length);
   const rng = createRng(seed, 'paint');
   const offIndex = Math.floor(offset * n);
-  const gradientMode = mode === 'surface' || mode === 'spatial';
+  const gradientMode = mode === 'surface' || mode === 'spatial' || mode === 'shaded';
+  const accentOn = str(material, 'accent', 'none') !== 'none';
+  const accentShare = num(material, 'accentShare', 0.25);
+  const fuzzOn = fuzz.enabled === true;
+  const fuzzCount = Math.ceil(num(fuzz, 'share', 1) * items.filter((i) => i.role !== 'water' && i.role !== 'orbit').length - 1e-6);
+  let fuzzed = 0;
 
   const usage = new Map<BufferGeometry, number>();
   for (const it of items) usage.set(it.geometry, (usage.get(it.geometry) ?? 0) + 1);
@@ -166,15 +193,25 @@ export function paintItems(
     else inkHex = colors[(idx + 1) % n] ?? '#ffffff';
 
     const covered = patternOn && hashUnit(seed, it.index) < coverage;
+    const plain = it.role === 'water' || it.role === 'orbit';
+    const accent = accentOn && !plain && (it.role === 'hero' || hashUnit(seed + 17, it.index) < accentShare);
+    const fuzzHere = fuzzOn && !plain && it.role !== 'hero' && fuzzed < fuzzCount;
+    if (fuzzHere) fuzzed++;
+    const nextHex = colors[(idx + 1) % n] ?? '#ffffff';
+    const tipFrom = str(fuzz, 'tipFrom', 'light');
+    const tipHex = tipFrom === 'custom' ? str(fuzz, 'tipColor', '#d9f08a') : tipFrom === 'next' ? nextHex : mixHex(hex, '#ffffff', 0.45);
+    const rimFrom = str(material, 'rimFrom', 'light');
+    const rimHex = rimFrom === 'custom' ? str(material, 'rimColor', '#ffd27a') : rimFrom === 'next' ? nextHex : mixHex(hex, '#ffffff', 0.6);
 
     let geometry = it.geometry;
-    const wantsVertexColors = gradientMode && !it.sourceColor && it.role !== 'water' && it.role !== 'orbit';
+    const wantsVertexColors = gradientMode && !it.sourceColor && !plain;
     if (wantsVertexColors) {
       if ((usage.get(geometry) ?? 0) > 1) {
         geometry = geometry.clone();
         clones.push(geometry);
       }
-      writeVertexColors(geometry, it, colors, mode, axis, spread, offset, bounds);
+      const ramp = mode === 'shaded' ? [mixHex(hex, '#ffffff', 0.18), hex, mixHex(nextHex, hex, 0.35)] : colors;
+      writeVertexColors(geometry, it, ramp, mode, axis, spread, offset, bounds);
     } else if (geometry.getAttribute('color') && (usage.get(geometry) ?? 0) <= 1) {
       geometry.deleteAttribute('color');
     }
@@ -185,7 +222,12 @@ export function paintItems(
       baseHex: hex,
       ink: new Color(inkHex),
       vertexColors: wantsVertexColors,
-      patterned: covered,
+      // Accent pieces stay plain so the hero reads as a different material, not the same print.
+      patterned: covered && !accent,
+      accent,
+      fuzz: fuzzHere,
+      tipHex,
+      rimHex,
     });
   });
   return { paints, geometries, clones };
@@ -232,9 +274,15 @@ function writeVertexColors(
   const cy = (bounds.min[1] + bounds.max[1]) / 2;
   const cz = (bounds.min[2] + bounds.max[2]) / 2;
   const radius = Math.max(1e-3, Math.hypot(bounds.max[0] - cx, bounds.max[1] - cy, bounds.max[2] - cz));
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const gy0 = geometry.boundingBox?.min.y ?? -1;
+  const gy1 = geometry.boundingBox?.max.y ?? 1;
   for (let i = 0; i < pos.count; i++) {
     let t: number;
-    if (mode === 'surface' && uv) {
+    if (mode === 'shaded') {
+      // Each object fades from a lifted top to a deeper base, the soft gradient of Fluent 3D illustrations.
+      t = Math.min(1, Math.max(0, ((gy1 - pos.getY(i)) / Math.max(1e-4, gy1 - gy0)) * spread + offset * 0.5));
+    } else if (mode === 'surface' && uv) {
       t = uv.getX(i) * spread + offset;
     } else {
       // Rotation is ignored here on purpose: gradients follow the world axis the user picked.
@@ -256,12 +304,14 @@ function writeVertexColors(
 /** Push the Material + Pattern sections onto one surface material. */
 export function applySurface(
   mat: SurfaceMaterial,
-  m: Values,
+  base: Values,
   pattern: Values,
   paint: ItemPaint,
   item: GenItem,
   seed: number,
 ) {
+  const accentFinish = FINISHES[str(base, 'accent', 'none')];
+  const m: Values = paint.accent && accentFinish ? { ...base, ...accentFinish } : base;
   const transmission = num(m, 'transmission', 0);
   const opacity = num(m, 'opacity', 1);
   const flat = bool(m, 'flat');
@@ -305,6 +355,8 @@ export function applySurface(
   mat.sheen = num(m, 'sheen', 0);
   mat.sheenRoughness = num(m, 'sheenRoughness', 0.4);
   mat.sheenColor.set(mixHex(paint.baseHex, '#ffffff', 0.55));
+  mat.anisotropy = num(m, 'anisotropy', 0);
+  mat.anisotropyRotation = Math.PI / 2;
   const glow = num(m, 'emissive', 0);
   mat.emissive.set(paint.baseHex);
   mat.emissiveIntensity = glow;
@@ -328,6 +380,9 @@ export function applySurface(
   sf.sfGloss.value = num(pattern, 'gloss', 0);
   sf.sfGlow.value = num(pattern, 'glow', 0);
   sf.sfCut.value = cut ? 1 : 0;
+  sf.sfRim.value = num(base, 'rimGlow', 0);
+  sf.sfRimColor.value.set(paint.rimHex);
+  sf.sfRimPower.value = num(base, 'rimPower', 2.5);
 }
 
 export function createWaterMaterial(color: string): MeshPhysicalMaterial {

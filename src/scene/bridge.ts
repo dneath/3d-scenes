@@ -1,6 +1,6 @@
 // A small shared handle on the live renderer so UI code outside the Canvas
 // (export buttons, the Frame action) can drive it without prop drilling.
-import type { Camera, Group, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
+import type { Camera, Group, OrthographicCamera, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
 import { Box3, Vector3 } from 'three';
 import type { EffectComposer } from 'postprocessing';
 import { create } from 'zustand';
@@ -8,7 +8,7 @@ import { create } from 'zustand';
 type Bridge = {
   gl: WebGLRenderer | null;
   scene: Scene | null;
-  camera: PerspectiveCamera | null;
+  camera: PerspectiveCamera | OrthographicCamera | null;
   composer: EffectComposer | null;
   content: Group | null;
   stage: Group | null;

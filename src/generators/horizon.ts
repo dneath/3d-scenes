@@ -3,10 +3,10 @@
 import { BufferAttribute, BufferGeometry, PlaneGeometry, SphereGeometry } from 'three';
 import { createRng } from '../lib/rng';
 import { createNoise3, fbm3, ridged3 } from '../lib/noise';
-import { bool, num, range, toggle, type Values } from '../state/params';
+import { bool, num, range, select, str, toggle, type Values } from '../state/params';
 import type { GeneratorDef, GenItem } from './types';
 
-const W = 64;
+const W = 80;
 const D = 16;
 
 export const horizon: GeneratorDef = {
@@ -14,6 +14,17 @@ export const horizon: GeneratorDef = {
   name: 'Horizon',
   blurb: 'Hills, orb and water',
   params: [
+    select(
+      'style',
+      'Terrain',
+      [
+        ['rolling', 'Rolling'],
+        ['dunes', 'Dunes'],
+        ['peaks', 'Peaks'],
+      ],
+      'rolling',
+      { display: 'segmented', hint: 'Rolling gives the broad, smooth mounds of Shifting Horizons; Dunes and Peaks add wind-cut crests.' },
+    ),
     range('hills', 'Hill layers', 1, 7, 3, { step: 1, digits: 0, rand: [1, 5] }),
     range('height', 'Height', 0, 5, 1.6, { step: 0.01, rand: [0.6, 2.6] }),
     range('frequency', 'Rolling', 0.03, 0.8, 0.16, { step: 0.001, digits: 3, rand: [0.08, 0.3] }),
@@ -36,15 +47,38 @@ export const horizon: GeneratorDef = {
     const sharp = num(v, 'sharpness', 0.35);
     const depth = num(v, 'depth', 6);
     const rise = num(v, 'rise', 0.45);
+    const style = str(v, 'style', 'rolling');
 
     const items: GenItem[] = [];
     const layerZ = (i: number) => 3 - i * depth;
     const offsets = Array.from({ length: hills }, () => rng.range(0, 100));
+    // Rolling hills: one or two broad mounds per layer, alternating sides so the layers overlap like stage flats.
+    const flip = rng.sign();
+    const mounds = Array.from({ length: hills }, (_, i) => {
+      const side = (i % 2 === 0 ? -1 : 1) * flip;
+      const count = rng.chance(0.4) ? 2 : 1;
+      return Array.from({ length: count }, (_, j) => ({
+        c: side * rng.range(2, 11) * (j === 0 ? 1 : -0.6),
+        w: rng.range(9, 17) * (1 + i * 0.3),
+        a: j === 0 ? 1 : rng.range(0.45, 0.75),
+      }));
+    });
+    const rolling = (i: number, x: number, z: number) => {
+      const h = height * (1 + i * rise * 1.2);
+      const zz = (z - (layerZ(i) - D / 2)) / D; // 0 at the back edge, 1 at the front
+      const crest = Math.exp(-(((zz - 0.3) / 0.38) ** 2));
+      let m = 0.12;
+      for (const md of mounds[i]) m += md.a * Math.exp(-(((x - md.c) / md.w) ** 2));
+      const detail = 0.08 * fbm3(noise, x * freq * 0.6 + offsets[i], z * freq * 0.6, i * 2.1, 2);
+      return h * (m * crest + detail * (0.4 + sharp)) - h * 0.1;
+    };
     const heightAt = (i: number, x: number, z: number) => {
+      if (style === 'rolling') return rolling(i, x, z);
       const o = offsets[i];
       const h = height * (1 + i * rise * 1.2);
+      const octaves = style === 'peaks' ? 3 + Math.round(sharp * 2) : 2 + Math.round(sharp * 1.5);
       // Fewer octaves for soft hills; crisp dunes earn the extra detail.
-      const r = ridged3(noise, x * freq + o, z * freq * 0.6, i * 3.3, 2 + Math.round(sharp * 2), sharp);
+      const r = ridged3(noise, x * freq + o, z * freq * (style === 'dunes' ? 1.4 : 0.6), i * 3.3, octaves, sharp);
       const f = 0.5 + 0.5 * fbm3(noise, x * freq * 0.5 + o * 0.3, z * freq * 0.5, i * 1.7 + 9, 2);
       // Fade the near edge flat so each layer reads as a silhouette band.
       const edge = Math.min(1, Math.max(0, (D / 2 - (z - layerZ(i))) / (D * 0.35)));
@@ -52,7 +86,7 @@ export const horizon: GeneratorDef = {
     };
 
     for (let i = 0; i < hills; i++) {
-      const g = new PlaneGeometry(W, D, 320, 80);
+      const g = new PlaneGeometry(W, D, 400, 96);
       g.rotateX(-Math.PI / 2);
       const pos = g.getAttribute('position');
       for (let k = 0; k < pos.count; k++) {
@@ -95,15 +129,24 @@ export const horizon: GeneratorDef = {
 
     if (bool(v, 'water')) {
       const level = num(v, 'waterLevel', -0.1) * height;
-      const g = new PlaneGeometry(W * 1.5, depth * hills + D * 2, 1, 1);
-      g.rotateX(-Math.PI / 2);
-      g.translate(0, level, 3 - (depth * (hills - 1)) / 2);
+      // Kept in its own XY plane and rotated by the item transform: the mirror reflector reads the plane from the mesh.
+      const g = new PlaneGeometry(W * 1.6, depth * hills + D * 3, 1, 1);
       ensureUv(g);
-      items.push({ geometry: g, t: 0, index: 999, uvAspect: 1, role: 'water', castShadow: false, name: 'Water' });
+      items.push({
+        geometry: g,
+        position: [0, level, 3 - (depth * (hills - 1)) / 2],
+        rotation: [-Math.PI / 2, 0, 0],
+        t: 0,
+        index: 999,
+        uvAspect: 1,
+        role: 'water',
+        castShadow: false,
+        name: 'Water',
+      });
     }
 
     // Lift the whole landscape so the horizon line sits slightly below center.
-    return items.map((it) => ({ ...it, position: [it.position?.[0] ?? 0, (it.position?.[1] ?? 0) - height * 0.6, it.position?.[2] ?? 0] }));
+    return items.map((it) => ({ ...it, position: [it.position?.[0] ?? 0, (it.position?.[1] ?? 0) - height * 0.6, it.position?.[2] ?? 0] as [number, number, number] }));
   },
 };
 

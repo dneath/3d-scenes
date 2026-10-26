@@ -6,7 +6,7 @@ import { randomSeed } from '../lib/rng';
 import { defaultDoc, mergeDoc, type CameraPose, type DeepPartialDoc, type Doc, type SectionKey } from './doc';
 import { LOOKS } from './looks';
 import type { ParamValue } from './params';
-import { FINISHES } from './sections';
+import { FINISHES, FUZZ_STYLES } from './sections';
 import { shuffleDoc, type LockKey } from './shuffle';
 
 const STORAGE_KEY = 'seedform.doc.v1';
@@ -117,6 +117,8 @@ export const useStore = create<State & Actions>((set, get) => ({
       let values = { ...d[section], [key]: value };
       if (section === 'material' && key === 'finish' && typeof value === 'string' && FINISHES[value])
         values = { ...values, ...FINISHES[value] };
+      if (section === 'fuzz' && key === 'style' && typeof value === 'string' && FUZZ_STYLES[value])
+        values = { ...values, ...FUZZ_STYLES[value] };
       return { ...d, [section]: values };
     }),
 

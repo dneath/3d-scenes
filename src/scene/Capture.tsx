@@ -2,7 +2,7 @@
 // the contact sheet right after the composer draws them.
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import type { PerspectiveCamera } from 'three';
+import type { OrthographicCamera, PerspectiveCamera } from 'three';
 import { useAssets } from '../state/assets';
 import { useStore } from '../state/store';
 import { bridge } from './bridge';
@@ -20,7 +20,7 @@ export function Capture() {
   useEffect(() => {
     bridge.gl = gl;
     bridge.scene = scene;
-    bridge.camera = camera as PerspectiveCamera;
+    bridge.camera = camera as PerspectiveCamera | OrthographicCamera;
     bridge.invalidate = invalidate;
   }, [gl, scene, camera, invalidate]);
 
