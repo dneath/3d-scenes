@@ -23,9 +23,15 @@ export const PALETTES: Palette[] = [
   { name: 'Lagoon', colors: ['#1f2a30', '#264553', '#365d72', '#648094', '#a9c3cc'] },
   { name: 'Spectrum', colors: ['#870e6a', '#d0542f', '#e7b14c', '#4fa36b', '#3b6fc4', '#24275a'] },
   { name: 'Blossom', colors: ['#563861', '#b79ea1', '#e2b0a5', '#63869a', '#f1e7e4'] },
+  { name: 'Podium', colors: ['#c4524d', '#d9706a', '#e9a3a0', '#f3cbc8', '#d6a54a'] },
+  { name: 'Gallery', colors: ['#9e8f97', '#ece6eb', '#e2dbe1', '#4f8f9a', '#8d4fb0', '#94a83f', '#5d6268'] },
+  { name: 'Contour', colors: ['#0a1d4a', '#0d557a', '#12a0b0', '#63c6c6', '#b25c8f', '#e2305a'] },
+  { name: 'Strata', colors: ['#f8b27c', '#f7c6d4', '#eda2c9', '#bba0f0', '#94b6ff', '#f9cfb4'] },
+  { name: 'Silver', colors: ['#c1cad3', '#e2e7ec', '#a3aeb9'] },
+  { name: 'Cell', colors: ['#0b6fc0', '#2f9ee0', '#a9d7f3', '#ffc2a2', '#ff9d78'] },
 ];
 
-export type Look = { id: string; name: string; after: string; doc: DeepPartialDoc };
+export type Look = { id: string; name: string; doc: DeepPartialDoc };
 
 const pal = (name: string) => PALETTES.find((p) => p.name === name)!.colors;
 
@@ -33,7 +39,6 @@ export const LOOKS: Look[] = [
   {
     id: 'bloom-fold',
     name: 'Bloom Fold',
-    after: 'Windows Insider 11th',
     doc: {
       generator: 'folds',
       seed: 77,
@@ -58,7 +63,6 @@ export const LOOKS: Look[] = [
   {
     id: 'ember',
     name: 'Ember',
-    after: 'Windows 11 Themes',
     doc: {
       generator: 'folds',
       seed: 4410,
@@ -84,7 +88,6 @@ export const LOOKS: Look[] = [
   {
     id: 'noir-edge',
     name: 'Noir Edge',
-    after: 'Windows Insider 12th',
     doc: {
       generator: 'folds',
       seed: 913,
@@ -108,7 +111,6 @@ export const LOOKS: Look[] = [
   {
     id: 'prism-sheets',
     name: 'Prism Sheets',
-    after: 'Luminous Flow',
     doc: {
       generator: 'folds',
       seed: 3302,
@@ -127,7 +129,6 @@ export const LOOKS: Look[] = [
   {
     id: 'silk-drift',
     name: 'Silk Drift',
-    after: 'Windows 11 light theme',
     doc: {
       generator: 'silk',
       seed: 17,
@@ -150,7 +151,6 @@ export const LOOKS: Look[] = [
   {
     id: 'halo-glass',
     name: 'Halo Glass',
-    after: 'Halo Drift',
     doc: {
       generator: 'folds',
       seed: 5120,
@@ -173,7 +173,6 @@ export const LOOKS: Look[] = [
   {
     id: 'dune-orb',
     name: 'Dune Orb',
-    after: 'Fluid Textures',
     doc: {
       generator: 'horizon',
       seed: 1408,
@@ -200,7 +199,6 @@ export const LOOKS: Look[] = [
   {
     id: 'dusk-lake',
     name: 'Dusk Lake',
-    after: 'Shifting Horizons',
     doc: {
       generator: 'horizon',
       seed: 7310,
@@ -225,7 +223,6 @@ export const LOOKS: Look[] = [
   {
     id: 'opaline',
     name: 'Opaline',
-    after: 'Opaline · Fluent illustration',
     doc: {
       generator: 'stilllife',
       seed: 812,
@@ -249,7 +246,6 @@ export const LOOKS: Look[] = [
   {
     id: 'fluent-float',
     name: 'Fluent Float',
-    after: 'Geometric Tales',
     doc: {
       generator: 'stilllife',
       seed: 77,
@@ -271,7 +267,6 @@ export const LOOKS: Look[] = [
   {
     id: 'plinth-study',
     name: 'Plinth Study',
-    after: 'isometric compositions',
     doc: {
       generator: 'stilllife',
       seed: 3141,
@@ -290,7 +285,6 @@ export const LOOKS: Look[] = [
   {
     id: 'moss-loop',
     name: 'Meadow Loop',
-    after: 'Hues of Nature',
     doc: {
       generator: 'sweeps',
       seed: 315,
@@ -310,6 +304,127 @@ export const LOOKS: Look[] = [
       atmosphere: { particles: 'dust', particleCount: 120, particleColor: '#fff6d8' },
       effects: { tone: 'neutral', exposure: 0.05, bloom: 0.12, diffusion: 0.18, grain: 0.12, vignette: 0.28 },
       camera: { position: [0, 2.5, 12.5], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'coral-podium',
+    name: 'Coral Podium',
+    doc: {
+      generator: 'stage',
+      seed: 21,
+      shape: { stage: { arrange: 'podium', size: 1, tiers: 2, lift: 0.4, arches: 2, spheres: 2, turn: -6, panel: true, frame: true, bubble: true } },
+      colors: pal('Podium'),
+      color: { mode: 'sequence', offset: 0, jitter: 0 },
+      material: { finish: 'matte', roughness: 0.62, clearcoat: 0.1, sheen: 0.25, sheenRoughness: 0.5, accent: 'metal', accentShare: 0, glassFrost: 0.55 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.35, drift: 0.1, duration: 12 },
+      lighting: { env: 'softbox', envIntensity: 1.6, keyIntensity: 2.6, keyAzimuth: -40, keyElevation: 50, shadows: true, shadowSoftness: 0.8, rimIntensity: 1.4, rimColor: '#ffd9c8', fillIntensity: 0.5, fillColor: '#c9d6ff' },
+      background: { type: 'solid', color: '#273247' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#2a364d', stageRoughness: 0.9, fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.05, bloom: 0.15, bloomThreshold: 0.85, diffusion: 0.1, dof: true, focus: 11.2, focusRange: 6, bokeh: 2, grain: 0.06, vignette: 0.18 },
+      camera: { position: [0, 0.9, 11.2], target: [0, 0.2, 0] },
+    },
+  },
+  {
+    id: 'arch-gallery',
+    name: 'Arch Gallery',
+    doc: {
+      generator: 'stage',
+      seed: 8,
+      shape: { stage: { arrange: 'gallery', size: 1, steps: 3, spheres: 5, near: 0.6, turn: 0, bubble: false } },
+      colors: pal('Gallery'),
+      color: { mode: 'sequence', offset: 0, jitter: 0 },
+      material: { finish: 'satin', roughness: 0.5, clearcoat: 0.15, sheen: 0.3, accent: 'metal', accentShare: 0, glassFrost: 0.08 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.3, drift: 0.08, duration: 14 },
+      lighting: { env: 'overcast', envIntensity: 1, keyIntensity: 2.2, keyAzimuth: 35, keyElevation: 40, shadows: true, shadowSoftness: 0.9, rimIntensity: 0.8, fillIntensity: 0.6, fillColor: '#f2e6ee' },
+      background: { type: 'solid', color: '#9d9097' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#a49aa1', stageRoughness: 0.95, fog: true, fogFrom: 'auto', fogStart: 14, fogDepth: 26, particles: 'none' },
+      effects: { tone: 'neutral', exposure: -0.35, bloom: 0.05, diffusion: 0.12, dof: true, focus: 14, focusRange: 3.5, bokeh: 5, grain: 0.07, vignette: 0.22 },
+      camera: { position: [0.4, 0.4, 14], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'contour-tide',
+    name: 'Contour Tide',
+    doc: {
+      generator: 'terraces',
+      seed: 12,
+      shape: { terraces: { form: 'mixed', levels: 14, step: 0.55, features: 2, scale: 1.5, round: 0.32, wander: 0.4, extent: 24 } },
+      colors: pal('Contour'),
+      color: { mode: 'spatial', axis: 'x', spread: 2, offset: -0.5 },
+      material: { finish: 'satin', roughness: 0.42, clearcoat: 0.35, sheen: 0.3, sheenRoughness: 0.5 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0.12, rippleSize: 1.6, float: 0, drift: 0.06, duration: 16 },
+      lighting: { env: 'softbox', envIntensity: 0.9, keyIntensity: 2.6, keyAzimuth: -50, keyElevation: 38, shadows: true, shadowSoftness: 0.6, rimIntensity: 1.2, fillIntensity: 0.35 },
+      background: { type: 'solid', color: '#0b1838' },
+      effects: { tone: 'neutral', exposure: 0, bloom: 0.08, diffusion: 0.2, grain: 0.06, vignette: 0.25 },
+      camera: { position: [2.2, 6.4, 6.4], target: [0.6, -1.4, 0] },
+    },
+  },
+  {
+    id: 'strata-glass',
+    name: 'Strata Glass',
+    doc: {
+      generator: 'strata',
+      seed: 5,
+      shape: { strata: { blocks: 3, layers: 7, size: 1.9, height: 1.3, wave: 0.6, waves: 1.1, fill: 0.55, roundness: 0.7, spread: 1, casing: true } },
+      colors: pal('Strata'),
+      color: { mode: 'sequence', offset: 0, jitter: 0 },
+      material: { finish: 'satin', roughness: 0.35, clearcoat: 0.4, sheen: 0.4, iridescence: 0.25, glassFrost: 0.4 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.25, drift: 0.12, duration: 12 },
+      lighting: { env: 'softbox', envIntensity: 1.3, keyIntensity: 2.2, keyAzimuth: -30, keyElevation: 45, rimIntensity: 1.8, rimColor: '#fff0f6', fillIntensity: 0.6 },
+      background: { type: 'aurora' },
+      stops: [
+        { color: '#f2a7bd', pos: 0 },
+        { color: '#ec9a8f', pos: 0.5 },
+        { color: '#a98bdc', pos: 1 },
+      ],
+      effects: { tone: 'neutral', exposure: 0.1, bloom: 0.1, diffusion: 0.18, dof: true, focus: 15, focusRange: 6, bokeh: 3, grain: 0.06, vignette: 0.08 },
+      camera: { position: [4.2, 3.4, 11.5], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'silver-slats',
+    name: 'Silver Slats',
+    doc: {
+      generator: 'folds',
+      seed: 19,
+      shape: {
+        folds: { layers: 80, length: 34, width: 0.15, thickness: 0.012, gap: 0.003, fan: 0, shift: 1.55, louver: 55, twist: 0.1, curl: 1, bends: 1.25, cup: 0, taper: 0, vary: 0 },
+      },
+      colors: pal('Silver'),
+      color: { mode: 'sequence', offset: 0, jitter: 0.04 },
+      material: { finish: 'metal', roughness: 0.34, metalness: 1, clearcoat: 0, anisotropy: 0 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0.15, rippleSize: 1.4, float: 0, drift: 0.08, duration: 14 },
+      lighting: { env: 'overcast', envIntensity: 1.25, keyIntensity: 1.4, keyAzimuth: -30, keyElevation: 45, rimIntensity: 0.8, fillIntensity: 0.5 },
+      background: { type: 'gradient', gradType: 'radial', centerY: 0.45 },
+      stops: [
+        { color: '#f4f6f8', pos: 0 },
+        { color: '#c5ccd3', pos: 1 },
+      ],
+      effects: { tone: 'neutral', exposure: 0, bloom: 0, diffusion: 0.04, grain: 0.05, vignette: 0.12 },
+      camera: { position: [0, 0.5, 18], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'glass-cell',
+    name: 'Glass Cell',
+    doc: {
+      generator: 'fluid',
+      seed: 3,
+      shape: { fluid: { count: 1, size: 2.3, sizeVar: 0.5, wobble: 0.14, frequency: 0.85, detail: 1, spread: 1, squash: 0, merge: 0.25, core: 0.5, skin: true } },
+      colors: pal('Cell'),
+      color: { mode: 'spatial', axis: 'y', spread: 1.5, offset: -0.25 },
+      material: { finish: 'satin', roughness: 0.5, clearcoat: 0.2, sheen: 0.3, glassFrost: 0.22 },
+      pattern: { type: 'dots', scale: 46, weight: 0.14, softness: 0.05, coverage: 1, inkFrom: 'custom', inkColor: '#ffffff', ink: 1, relief: 0, gloss: 0, glow: 0.8 },
+      motion: { ripple: 0, wobble: 0.55, float: 0.1, drift: 0.1, duration: 10 },
+      lighting: { env: 'softbox', envIntensity: 1.3, keyIntensity: 2, keyAzimuth: -35, keyElevation: 45, rimIntensity: 1.6, rimColor: '#ffffff', fillIntensity: 0.7 },
+      background: { type: 'solid', color: '#c8e2fb' },
+      effects: { tone: 'neutral', exposure: 0.1, bloom: 0.1, diffusion: 0.15, grain: 0.04, vignette: 0 },
+      camera: { position: [0, 0, 11.5], target: [0, 0, 0] },
     },
   },
 ];

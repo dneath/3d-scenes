@@ -9,7 +9,7 @@
 //     its size in the frame doesn't change (denting them read as damage);
 //   - terrain dips under the logo's width, so hills part for it;
 //   - rigid pieces (still-life primitives) slide sideways out of the column.
-import { BufferAttribute, Euler, Matrix3, Matrix4, Quaternion, Sphere, Vector3, type BufferGeometry } from 'three';
+import { BufferAttribute, Euler, Matrix3, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
 import type { GenItem } from '../generators/types';
 import type { ParsedLogo } from './ingest';
 import type { LogoPlacement } from './place';
@@ -99,10 +99,25 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
   const shift = new Vector3();
   let lift = 0;
 
-  const out = items.map((item) => {
+  // Rigid pieces move by group, so a piece and what it holds stay together.
+  const groups = new Map<string, { item: GenItem; world: Matrix4 }[]>();
+  items.forEach((item, i) => {
+    if (!item.rigid) return;
+    const key = item.group !== undefined ? `g${item.group}` : `i${i}`;
+    groups.set(key, [...(groups.get(key) ?? []), { item, world: composition.clone().multiply(itemMatrix(item)) }]);
+  });
+  const slides = new Map<string, Vector3 | null>();
+  for (const [key, members] of groups) slides.set(key, slideGroup(members, composition, ko));
+
+  const out = items.map((item, i) => {
     if (item.role === 'water') return item;
     const world = composition.clone().multiply(itemMatrix(item));
-    if (item.rigid) return slideAside(item, world, composition, ko);
+    if (item.rigid) {
+      const delta = slides.get(item.group !== undefined ? `g${item.group}` : `i${i}`);
+      if (!delta) return item;
+      const p = item.position ?? [0, 0, 0];
+      return { ...item, position: [p[0] + delta.x, p[1] + delta.y, p[2] + delta.z] as [number, number, number] };
+    }
     const pos = item.geometry.getAttribute('position') as BufferAttribute;
 
     if (!item.still) {
@@ -158,30 +173,40 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
   return { items: out, clones, lift };
 }
 
-/** Rigid pieces keep their shape: slide them sideways (in the logo plane) until they clear the column. */
-function slideAside(item: GenItem, world: Matrix4, composition: Matrix4, ko: KeepOut): GenItem {
-  if (!item.geometry.boundingSphere) item.geometry.computeBoundingSphere();
-  const sphere = (item.geometry.boundingSphere ?? new Sphere()).clone().applyMatrix4(world);
-  const c = sphere.center.clone();
-  const d = ko.depth(c);
-  if (d < -(ko.half + ko.clear + sphere.radius)) return item;
-  const { right, up, center, ortho } = ko.placement;
-  // Sliding within the logo plane keeps depth, so the piece's apparent radius on that plane is fixed.
-  const r = ortho ? sphere.radius : (sphere.radius * ko.planeDistance) / Math.max(ko.planeDistance * 0.05, ko.planeDistance - d);
-  const rel = c.clone().sub(center);
+/**
+ * Rigid pieces keep their shape. A group (pieces sharing `group`, such as a
+ * glass block and the bands inside it) moves as one: if any of its points sits
+ * over the logo's clear space and in front of the logo's back, the whole group
+ * slides sideways within the logo plane, away from the center, until none does.
+ * Returns the slide in composition space, or null when the group can stay.
+ */
+function slideGroup(members: { item: GenItem; world: Matrix4 }[], composition: Matrix4, ko: KeepOut): Vector3 | null {
+  // A sample of each member's points in world space (every point for small meshes).
+  const pts: Vector3[] = [];
+  for (const { item, world } of members) {
+    const pos = item.geometry.getAttribute('position') as BufferAttribute;
+    const stride = Math.max(1, Math.floor(pos.count / 1500));
+    for (let i = 0; i < pos.count; i += stride) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(world));
+  }
+  const limit = -(ko.half + ko.clear * 0.5);
+  const q = new Vector3();
+  const overlaps = (shift: Vector3) => pts.some((p) => ko.depth(q.copy(p).add(shift)) > limit && ko.footprint(q) < ko.clear);
+  const zero = new Vector3();
+  if (!overlaps(zero)) return null;
+
+  const { right, up, center } = ko.placement;
+  const c = pts.reduce((acc, p) => acc.add(p), new Vector3()).multiplyScalar(1 / Math.max(1, pts.length));
+  const rel = c.sub(center);
   const dir = right.clone().multiplyScalar(rel.dot(right)).addScaledVector(up, rel.dot(up));
   if (dir.lengthSq() < 1e-8) {
-    const a = (item.index * 2.399963) % (Math.PI * 2);
+    const a = (members[0].item.index * 2.399963) % (Math.PI * 2);
     dir.copy(right).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
   }
   dir.normalize();
-  const step = ko.clear * 0.25 + 0.04 * ko.placement.scale;
-  const start = c.clone();
-  for (let k = 0; k < 120 && ko.footprint(c) < ko.clear + r; k++) c.addScaledVector(dir, step);
-  if (c.equals(start)) return item;
-  const delta = c.sub(start).applyMatrix3(new Matrix3().setFromMatrix4(composition.clone().invert()));
-  const p = item.position ?? [0, 0, 0];
-  return { ...item, position: [p[0] + delta.x, p[1] + delta.y, p[2] + delta.z] };
+  const step = ko.clear * 0.2 + 0.04 * ko.placement.scale;
+  const shift = new Vector3();
+  for (let k = 0; k < 160 && overlaps(shift); k++) shift.addScaledVector(dir, step);
+  return shift.applyMatrix3(new Matrix3().setFromMatrix4(composition.clone().invert()));
 }
 
 /**

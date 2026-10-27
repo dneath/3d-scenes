@@ -27,6 +27,14 @@ export type GenItem = {
   still?: boolean;
   /** Solid pieces that must keep their shape: a logo moves them aside rather than denting them. */
   rigid?: boolean;
+  /**
+   * A finish the piece has by design. Glass pieces (bubbles, panels, casings, membranes) take
+   * Material → Glass frost whatever the main finish is; accent pieces (gold spheres, wire frames)
+   * always take the accent finish.
+   */
+  finish?: 'glass' | 'accent';
+  /** Pieces with the same group move together when a logo needs room (a casing and its contents). */
+  group?: number;
   name?: string;
 };
 
@@ -45,4 +53,4 @@ export type GeneratorDef = {
   build: (v: Values, ctx: GenContext) => GenItem[];
 };
 
-export type GeneratorId = 'folds' | 'silk' | 'fluid' | 'stilllife' | 'horizon' | 'sweeps' | 'imported';
+export type GeneratorId = 'folds' | 'silk' | 'fluid' | 'stilllife' | 'stage' | 'strata' | 'horizon' | 'terraces' | 'sweeps' | 'imported';

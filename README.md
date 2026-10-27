@@ -84,7 +84,7 @@ Needs a browser with WebGL 2.
 | Space | New random seed |
 | ← → | Previous / next seed |
 | S | Shuffle unlocked settings |
-| 1–7 | Switch generator |
+| 1–9, 0 | Switch generator |
 | F | Frame the composition |
 | T | Turntable |
 | G | Thirds guides |

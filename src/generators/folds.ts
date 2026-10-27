@@ -1,5 +1,7 @@
 // Folds: stacked ribbons swept along one seeded curve, fanned layer by layer.
 // Modeled on the Windows 11 Bloom folds and the Luminous Flow layered sheets.
+// With many thin, narrow layers, a stagger and a louver tilt, the same sweep
+// becomes a slatted wave of blind-like strips.
 import { Vector3 } from 'three';
 import { createRng, smoothstep } from '../lib/rng';
 import { createNoise3 } from '../lib/noise';
@@ -14,13 +16,21 @@ export const folds: GeneratorDef = {
   name: 'Folds',
   blurb: 'Stacked ribbons',
   params: [
-    range('layers', 'Layers', 1, 24, 7, { step: 1, digits: 0, rand: [1, 14] }),
+    range('layers', 'Layers', 1, 90, 7, { step: 1, digits: 0, rand: [1, 14] }),
     range('length', 'Length', 4, 34, 18, { step: 0.1, rand: [10, 26] }),
     range('width', 'Width', 0.15, 5, 1.8, { step: 0.01, rand: [0.4, 3.2] }),
     range('thickness', 'Thickness', 0.004, 0.4, 0.035, { step: 0.001, digits: 3, rand: [0.01, 0.12] }),
     range('gap', 'Layer gap', 0, 0.8, 0.09, { step: 0.001, digits: 3, rand: [0.02, 0.3] }),
     range('fan', 'Fan', -25, 25, 3, { step: 0.1, unit: '°', bipolar: true, rand: [-8, 8], hint: 'Rotates each layer a little further around the path.' }),
-    range('shift', 'Stagger', -1, 1, 0.12, { step: 0.01, bipolar: true, rand: [-0.4, 0.4], hint: 'Slides each layer sideways across the width.' }),
+    range('shift', 'Stagger', -3, 3, 0.12, { step: 0.01, bipolar: true, rand: [-0.4, 0.4], hint: 'Slides each layer sideways across the width. Above 1, layers spread apart into separate slats.' }),
+    range('louver', 'Louver', -80, 80, 0, {
+      step: 1,
+      unit: '°',
+      digits: 0,
+      bipolar: true,
+      rand: false,
+      hint: 'Tilts every layer about its own center line, like the blades of a blind. Use many narrow layers and a stagger for a slatted wave.',
+    }),
     range('twist', 'Twist turns', 0, 3, 0.55, { step: 0.01, rand: [0, 1.4] }),
     range('curl', 'Curl', 0, 1.5, 0.55, { step: 0.01, rand: [0.2, 1] }),
     range('bends', 'Bends', 0.5, 6, 2.2, { step: 0.01, rand: [1, 4] }),
@@ -44,6 +54,12 @@ export const folds: GeneratorDef = {
     const cup = num(v, 'cup', 0.25);
     const taper = num(v, 'taper', 0.25);
     const vary = num(v, 'vary', 0.35);
+    const louver = (num(v, 'louver', 0) * Math.PI) / 180;
+    const cl = Math.cos(louver);
+    const sl = Math.sin(louver);
+    // Many layers are slats: fewer points across each one keeps the mesh light.
+    const across = layers > 24 ? 4 : 14;
+    const edgeSegs = layers > 24 ? 3 : 5;
 
     // Seeded harmonics give the path a hand-drawn S without noise jitter.
     const harmonics = [0, 1, 2].map((k) => ({
@@ -104,17 +120,18 @@ export const folds: GeneratorDef = {
         profile: (s) => {
           const end = taper > 0 ? smoothstep(0, taper * 0.5, s) * smoothstep(0, taper * 0.5, 1 - s) : 1;
           const ww = Math.max(width * 0.02, w * (0.08 + 0.92 * end));
-          return ribbonProfile(ww, thickness, cup, 14, 5);
+          return ribbonProfile(ww, thickness, cup, across, edgeSegs);
         },
-        twist: (s) => layerTwist(s0 + (s1 - s0) * s),
+        twist: (s) => layerTwist(s0 + (s1 - s0) * s) + louver,
         offset: (s, _f, wdir, ddir) => {
-          // Stack along the base (unfanned) thickness axis, stagger along width.
+          // Stack along the base (unfanned) thickness axis, stagger along the layer's width before the louver tilt.
           const ss = s0 + (s1 - s0) * s;
-          const a = baseTwist(ss) - layerTwist(ss);
+          const a = baseTwist(ss) - layerTwist(ss) - louver;
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           const baseD = ddir.clone().multiplyScalar(ca).addScaledVector(wdir, -sa);
-          return baseD.multiplyScalar(k * gap).addScaledVector(wdir, k * shift * width * 0.5);
+          const layerW = wdir.clone().multiplyScalar(cl).addScaledVector(ddir, -sl);
+          return baseD.multiplyScalar(k * gap).addScaledVector(layerW, k * shift * width * 0.5);
         },
         caps: true,
       });

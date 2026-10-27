@@ -10,7 +10,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Space', 'New random seed'],
   ['← →', 'Previous / next seed'],
   ['S', 'Shuffle unlocked settings'],
-  ['1 – 7', 'Switch shape generator'],
+  ['1 – 9, 0', 'Switch shape generator'],
   ['F', 'Frame the composition'],
   ['T', 'Turntable on / off'],
   ['G', 'Thirds guides'],
@@ -83,7 +83,11 @@ export function useShortcuts() {
           if (s.uiHidden) s.setUiHidden(false);
           break;
         default:
-          if (/^[1-7]$/.test(e.key)) s.setGenerator(GENERATOR_ORDER[Number(e.key) - 1]);
+          // 1–9, then 0 for the tenth.
+          if (/^[0-9]$/.test(e.key)) {
+            const id = GENERATOR_ORDER[e.key === '0' ? 9 : Number(e.key) - 1];
+            if (id) s.setGenerator(id);
+          }
       }
     };
     window.addEventListener('keydown', onKey);

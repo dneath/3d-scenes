@@ -1,9 +1,11 @@
 // Fluid: noise-displaced spheres clustered like pebbles or droplets of
-// something thick. The Fluid Textures orb and Opaline forms sit here.
+// something thick. The Fluid Textures orb and Opaline forms sit here. With a
+// core, each form holds a smooth sphere inside, and a glass skin turns the
+// form into a membrane around it, like a cell.
 import { SphereGeometry, Vector3 } from 'three';
 import { createRng } from '../lib/rng';
 import { createNoise3, fbm3 } from '../lib/noise';
-import { num, range, type Values } from '../state/params';
+import { bool, num, range, toggle, type Values } from '../state/params';
 import { weldNormalsByPosition } from './geometry-utils';
 import type { GeneratorDef, GenItem } from './types';
 
@@ -21,6 +23,12 @@ export const fluid: GeneratorDef = {
     range('spread', 'Spread', 0, 2, 1, { step: 0.01 }),
     range('squash', 'Squash', -0.7, 0.7, 0, { step: 0.01, bipolar: true, rand: [-0.3, 0.3] }),
     range('merge', 'Overlap', 0, 1, 0.25, { step: 0.01, hint: 'Lets forms press into each other.' }),
+    range('core', 'Core', 0, 0.8, 0, { step: 0.01, rand: false, hint: 'A smooth sphere inside each form, as a share of its size.' }),
+    toggle('skin', 'Glass skin', false, {
+      rand: false,
+      when: (v) => Number(v.core) > 0,
+      hint: 'Makes each form a glass membrane around its core. Material → Glass frost sets how clear it is.',
+    }),
   ],
   build(v: Values, { seed }) {
     const rng = createRng(seed, 'fluid');
@@ -34,6 +42,8 @@ export const fluid: GeneratorDef = {
     const spread = num(v, 'spread', 1);
     const squash = num(v, 'squash', 0);
     const merge = num(v, 'merge', 0.25);
+    const core = num(v, 'core', 0);
+    const skin = core > 0 && bool(v, 'skin');
 
     const radii = Array.from({ length: count }, (_, i) =>
       i === 0 ? size : size * (1 - sizeVar * rng.range(0.3, 0.85)),
@@ -60,7 +70,7 @@ export const fluid: GeneratorDef = {
     const centroid = placed.reduce((acc, o) => acc.add(o.c.clone()), new Vector3()).multiplyScalar(1 / placed.length);
     placed.forEach((o) => o.c.sub(centroid));
 
-    return placed.map(({ c, r }, i): GenItem => {
+    const forms = placed.map(({ c, r }, i): GenItem => {
       const segs = Math.round(Math.min(192, 80 + r * 40));
       const geometry = new SphereGeometry(r, segs, Math.round(segs * 0.7));
       const pos = geometry.getAttribute('position');
@@ -84,8 +94,25 @@ export const fluid: GeneratorDef = {
         index: i,
         uvAspect: 2,
         castShadow: true,
-        name: `Form ${i + 1}`,
+        finish: skin ? 'glass' : undefined,
+        name: skin ? `Membrane ${i + 1}` : `Form ${i + 1}`,
       };
     });
+    if (core <= 0) return forms;
+    // Cores sit a little off center, so the membrane reads as wrapped around them rather than printed on.
+    const cores = placed.map(({ c, r }, i): GenItem => {
+      const rc = r * core * (1 - wobble * 0.25);
+      const nudge = r * (1 - core) * 0.18;
+      return {
+        geometry: new SphereGeometry(rc, 96, 72),
+        position: [c.x + rng.range(-1, 1) * nudge, c.y + rng.range(-1, 1) * nudge, c.z + rng.range(-1, 1) * nudge],
+        t: count > 1 ? i / (count - 1) : 0.5,
+        index: count + i,
+        uvAspect: 2,
+        castShadow: !skin,
+        name: `Core ${i + 1}`,
+      };
+    });
+    return [...cores, ...forms];
   },
 };

@@ -179,6 +179,7 @@ export function SceneContents() {
     const angle = (num(motion, 'rippleAngle', 0) * Math.PI) / 180;
     const wave = moving ? num(motion, 'ripple', 0.2) * radius * 0.035 : 0;
     const freq = 1 / (radius * 1.2 * Math.max(0.05, num(motion, 'rippleSize', 1)));
+    const wobble = moving ? num(motion, 'wobble', 0) * radius * 0.022 : 0;
     materials.forEach((m, i) => {
       const sf = (m as SurfaceMaterial).userData.sf;
       sf.sfWave.value = wave;
@@ -186,6 +187,8 @@ export function SceneContents() {
       sf.sfWaveDir.value.set(Math.cos(angle), 0, Math.sin(angle));
       sf.sfWaveAxis.value.set(0, 0.8, 0.6).normalize();
       sf.sfWavePhase.value = ((items[i]?.index ?? i) * 0.173) % 1;
+      sf.sfWobble.value = wobble;
+      sf.sfWobbleFreq.value = 2.2 / radius;
       if (!moving) {
         sf.sfTime.value = 0;
         sf.sfPatFlow.value = 0;

@@ -49,6 +49,30 @@ export const GeneratorGlyph = ({ id, ...p }: P & { id: string }) => {
           <path d="M6.5 8.5 9 3l2.5 5" />
         </svg>
       );
+    case 'stage':
+      return (
+        <svg {...base(p)}>
+          <path d="M4 9.5V5.5a2.5 2.5 0 0 1 5 0v4" />
+          <ellipse cx="8" cy="12" rx="6" ry="1.6" />
+          <circle cx="12.5" cy="4" r="1.2" />
+        </svg>
+      );
+    case 'strata':
+      return (
+        <svg {...base(p)}>
+          <rect x="2.5" y="2.5" width="11" height="11" rx="2.5" />
+          <path d="M2.5 6.5c2-1.5 4 1.5 5.5 0s3.5-1.5 5.5 0" opacity=".7" />
+          <path d="M2.5 10c2-1.5 4 1.5 5.5 0s3.5-1.5 5.5 0" opacity=".7" />
+        </svg>
+      );
+    case 'terraces':
+      return (
+        <svg {...base(p)}>
+          <path d="M1.5 13.5h13" />
+          <path d="M3 13.5V11h2.5V8.5H8V6h2.5v7.5" />
+          <path d="M12 13.5V10h2" opacity=".55" />
+        </svg>
+      );
     case 'horizon':
       return (
         <svg {...base(p)}>

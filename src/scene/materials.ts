@@ -46,6 +46,8 @@ export type PatternUniforms = {
   sfWaveDir: IUniform<Vector3>;
   sfWaveAxis: IUniform<Vector3>;
   sfWavePhase: IUniform<number>;
+  sfWobble: IUniform<number>;
+  sfWobbleFreq: IUniform<number>;
 };
 
 export type SurfaceMaterial = MeshPhysicalMaterial & { userData: { sf: PatternUniforms; surface: true } };
@@ -78,6 +80,8 @@ export function createPatternUniforms(): PatternUniforms {
     sfWaveDir: { value: new Vector3(1, 0, 0) },
     sfWaveAxis: { value: new Vector3(0, 1, 0) },
     sfWavePhase: { value: 0 },
+    sfWobble: { value: 0 },
+    sfWobbleFreq: { value: 0.3 },
   };
 }
 
@@ -86,7 +90,7 @@ export function createSurfaceMaterial(): SurfaceMaterial {
   const sf = createPatternUniforms();
   mat.userData = { sf, surface: true };
   mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
-  mat.customProgramCacheKey = () => 'seedform-surface-v3';
+  mat.customProgramCacheKey = () => 'seedform-surface-v4';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf);
     shader.vertexShader = shader.vertexShader
@@ -203,7 +207,8 @@ export function paintItems(
   const clones: BufferGeometry[] = [];
 
   items.forEach((it) => {
-    let idx = (it.index + offIndex) % n;
+    // Offsets can be negative: wrap into the palette either way.
+    let idx = (((it.index + offIndex) % n) + n) % n;
     let hex: string;
     if (it.sourceColor) {
       hex = it.sourceColor;
@@ -226,7 +231,7 @@ export function paintItems(
 
     const covered = patternOn && hashUnit(seed, it.index) < coverage;
     const plain = it.role === 'water' || it.role === 'orbit';
-    const accent = accentOn && !plain && (it.role === 'hero' || hashUnit(seed + 17, it.index) < accentShare);
+    const accent = accentOn && !plain && it.finish !== 'glass' && (it.role === 'hero' || it.finish === 'accent' || hashUnit(seed + 17, it.index) < accentShare);
     const fuzzHere = fuzzOn && !plain && it.role !== 'hero' && fuzzed < fuzzCount;
     if (fuzzHere) fuzzed++;
     const nextHex = colors[(idx + 1) % n] ?? '#ffffff';
@@ -236,7 +241,8 @@ export function paintItems(
     const rimHex = rimFrom === 'custom' ? str(material, 'rimColor', '#ffd27a') : rimFrom === 'next' ? nextHex : mixHex(hex, '#ffffff', 0.6);
 
     let geometry = it.geometry;
-    const wantsVertexColors = gradientMode && !it.sourceColor && !plain;
+    // Glass pieces stay one pale tint: a gradient through glass reads as dirt, not color.
+    const wantsVertexColors = gradientMode && !it.sourceColor && !plain && it.finish !== 'glass';
     if (wantsVertexColors) {
       if ((usage.get(geometry) ?? 0) > 1) {
         geometry = geometry.clone();
@@ -343,7 +349,14 @@ export function applySurface(
   seed: number,
 ) {
   const accentFinish = FINISHES[str(base, 'accent', 'none')];
-  const m: Values = paint.accent && accentFinish ? { ...base, ...accentFinish } : base;
+  const frost = num(base, 'glassFrost', 0.45);
+  const m: Values =
+    item.finish === 'glass'
+      ? // Frost scatters: rougher, and a little less transmission so frosted glass turns milky rather than dark.
+        { ...base, ...FINISHES.glass, roughness: 0.04 + frost * 0.5, transmission: 1 - frost * 0.35, dispersion: 0.12, thickness: 0.8 + frost }
+      : paint.accent && accentFinish
+        ? { ...base, ...accentFinish }
+        : base;
   const transmission = num(m, 'transmission', 0);
   const opacity = num(m, 'opacity', 1);
   const flat = bool(m, 'flat');
@@ -378,10 +391,12 @@ export function applySurface(
   mat.color.copy(paint.base);
   if (transmission > 0) {
     // Glass reads as tinted light, not colored plastic: lift the surface color
-    // toward white and let the palette color tint the volume instead.
-    mat.color.lerp(WHITE, transmission * 0.55);
-    mat.attenuationColor.set(paint.baseHex);
-    mat.attenuationDistance = Math.max(0.4, num(m, 'thickness', 1) * 2.5);
+    // toward white and let the palette color tint the volume instead. Glass
+    // pieces tint more lightly still, so they never go muddy over dark backdrops.
+    const glassPiece = item.finish === 'glass';
+    mat.color.lerp(WHITE, glassPiece ? 0.6 : transmission * 0.55);
+    mat.attenuationColor.set(glassPiece ? mixHex(paint.baseHex, '#ffffff', 0.45) : paint.baseHex);
+    mat.attenuationDistance = Math.max(0.4, num(m, 'thickness', 1) * (glassPiece ? 5 : 2.5));
   } else {
     mat.attenuationDistance = Infinity;
   }

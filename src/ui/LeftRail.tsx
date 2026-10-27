@@ -119,7 +119,6 @@ function Looks() {
                 </span>
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-xs-plus font-medium text-[color:var(--foreground)]">{l.name}</span>
-                  <span className="truncate text-xs text-[color:color-mix(in_oklab,var(--foreground)_62%,transparent)]">after {l.after}</span>
                 </span>
               </button>
             </li>
@@ -147,7 +146,7 @@ function Generators() {
                 aria-checked={generator === id}
                 className={cn(choiceClass, 'items-start py-2')}
                 onClick={() => setGenerator(id)}
-                title={`${g.name} (${i + 1})`}
+                title={i < 10 ? `${g.name} (${(i + 1) % 10})` : g.name}
               >
                 <GeneratorGlyph id={id} className="mt-0.5 size-5 shrink-0 text-[color:color-mix(in_oklab,var(--foreground)_80%,transparent)]" />
                 <span className="flex min-w-0 flex-col">
