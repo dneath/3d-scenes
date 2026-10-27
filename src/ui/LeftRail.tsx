@@ -15,6 +15,7 @@ import { Note, Row, Section } from './Section';
 import { Rail } from './Rail';
 import { ParamList } from './controls/ParamList';
 import { GeneratorGlyph } from './icons';
+import { MyLooks } from './MyLooks';
 
 /** Rows that read as a pressed choice in tungsten, the kit's selection tone. */
 const choiceClass =
@@ -23,6 +24,7 @@ const choiceClass =
 export function LeftRail({ className }: { className?: string }) {
   return (
     <Rail label="Scene" header={<SeedBlock />} className={className}>
+      <MyLooks />
       <Looks />
       <Generators />
       <ShapeSection />

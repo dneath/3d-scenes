@@ -37,6 +37,13 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Exploration and workflow
 
+- **Cloud library for My looks.** Today saved looks live in each browser (`src/state/library.ts`). Next: sign-in and sync, so a library follows you across devices and can be shared with a team. Each look is small (a JSON document of a few KB plus a ~20 KB thumbnail), so any of these fits; compare price, auth and effort before choosing:
+  - Supabase: hosted Postgres with auth, row-level security and file storage in one service.
+  - Neon (serverless Postgres) with Cloudflare R2 for thumbnails: Postgres with a generous free tier, R2 has no egress fees.
+  - Cloudflare D1 + R2: SQLite at the edge, likely the cheapest at this scale.
+  - PocketBase: one self-hosted binary (SQLite, auth, files), cheapest if you already run a small server.
+  - Data model sketch: `looks (id, owner_id, name, doc jsonb, thumb_url, created_at, updated_at, shared bool)`, plus a public share slug. The local library can stay as an offline cache that syncs up.
+
 - **Look thumbnails** in the Starting looks list, rendered once and cached, instead of palette chips.
 - **Toolcraft file drop** for imports, with a preview of the SVG or model before it replaces the scene.
 - **Light theme** for the panels (the Toolcraft kit ships dark first).

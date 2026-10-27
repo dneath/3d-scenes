@@ -18,6 +18,10 @@ type Bridge = {
   setExportScale: (scale: number) => void;
   frame: () => void;
   setView: (view: CameraView) => void;
+  /** A JPEG data URL of the next finished frame, `width` px wide. */
+  snapshot: (width: number) => Promise<string | null>;
+  /** Pauses (true) or resumes the live render loop, e.g. while an export renders frames itself. */
+  pauseLoop: (paused: boolean) => void;
 };
 
 export type CameraView = 'front' | 'three-quarter' | 'top' | 'low';
@@ -34,6 +38,8 @@ export const bridge: Bridge = {
   setExportScale: () => {},
   frame: () => {},
   setView: () => {},
+  snapshot: () => Promise.resolve(null),
+  pauseLoop: () => {},
 };
 
 export function isPerspective(c: Camera | null): c is PerspectiveCamera {

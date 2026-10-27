@@ -38,6 +38,7 @@ export async function renderLoopVideo(opts: {
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target: new BufferTarget() });
 
   holdMotion(true);
+  bridge.pauseLoop(true);
   try {
     gl.setPixelRatio(1);
     composer.setSize(width, height, false);
@@ -66,6 +67,7 @@ export async function renderLoopVideo(opts: {
     throw err;
   } finally {
     holdMotion(false);
+    bridge.pauseLoop(false);
     bridge.setExportScale(1);
     gl.setPixelRatio(prevRatio);
     composer.setSize(prevSize.x, prevSize.y, false);

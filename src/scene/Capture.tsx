@@ -14,15 +14,33 @@ export function Capture() {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
+  const get = useThree((s) => s.get);
   const request = useStore((s) => s.captureRequest);
   const pending = useRef<{ id: number; label: string; frames: number } | null>(null);
+  const snapshots = useRef<{ width: number; resolve: (url: string | null) => void }[]>([]);
 
   useEffect(() => {
     bridge.gl = gl;
     bridge.scene = scene;
     bridge.camera = camera as PerspectiveCamera | OrthographicCamera;
     bridge.invalidate = invalidate;
-  }, [gl, scene, camera, invalidate]);
+    let resume: 'always' | 'demand' | 'never' | null = null;
+    bridge.pauseLoop = (paused) => {
+      const state = get();
+      if (paused) {
+        resume ??= state.frameloop;
+        state.setFrameloop('never');
+      } else if (resume) {
+        state.setFrameloop(resume);
+        resume = null;
+      }
+    };
+    bridge.snapshot = (width) =>
+      new Promise((resolve) => {
+        snapshots.current.push({ width, resolve });
+        invalidate();
+      });
+  }, [gl, scene, camera, invalidate, get]);
 
   // Any document or asset change asks for a fresh frame (the loop renders on demand).
   useEffect(() => {
@@ -42,6 +60,8 @@ export function Capture() {
   }, [request, invalidate]);
 
   useFrame(() => {
+    // Read the canvas right after the frame is drawn, while its drawing buffer is still valid.
+    for (const s of snapshots.current.splice(0)) s.resolve(photograph(gl.domElement, s.width, 0.8));
     const p = pending.current;
     if (!p) return;
     if (p.frames > 0) {
@@ -50,24 +70,25 @@ export function Capture() {
       return;
     }
     pending.current = null;
-    const src = gl.domElement;
-    const h = Math.round((THUMB_W * src.height) / Math.max(1, src.width));
-    const c = document.createElement('canvas');
-    c.width = THUMB_W;
-    c.height = h;
-    const ctx = c.getContext('2d');
-    let thumb: string | null = null;
-    if (ctx) {
-      try {
-        ctx.drawImage(src, 0, 0, THUMB_W, h);
-        thumb = c.toDataURL('image/jpeg', 0.78);
-      } catch {
-        thumb = null;
-      }
-    }
-    useStore.getState().addSheet(thumb, p.label);
+    useStore.getState().addSheet(photograph(gl.domElement, THUMB_W, 0.78), p.label);
     useStore.getState().clearCapture();
   }, 2);
 
   return null;
+}
+
+/** A downscaled JPEG of the canvas, or null if it can't be read. */
+function photograph(src: HTMLCanvasElement, width: number, quality: number): string | null {
+  const h = Math.round((width * src.height) / Math.max(1, src.width));
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  try {
+    ctx.drawImage(src, 0, 0, width, h);
+    return c.toDataURL('image/jpeg', quality);
+  } catch {
+    return null;
+  }
 }

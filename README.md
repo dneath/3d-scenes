@@ -44,6 +44,8 @@ Needs a browser with WebGL 2.
 
 **Shuffle.** Re-rolls everything that isn't locked. Each section has a lock (Shape, Palette, Material, Pattern & fuzz, Light, Backdrop & atmosphere, Effects & grade), so you can keep a palette you like and keep shuffling form.
 
+**My looks.** Name the current scene and press Save to keep it in the left rail, with a thumbnail. Open, update, rename or delete saved looks any time. They stay in this browser on this device; Export → Look writes a file you can move elsewhere.
+
 **Contact sheet.** Every seed, shuffle and look you try is photographed under the artboard. Click a frame to go back to it exactly. Press P to pin the current frame.
 
 **Surface (right rail).**
