@@ -3,6 +3,7 @@
 // textures, plus the camera (and optionally lights) so Blender, Cinema 4D or
 // Maya open on the same framing.
 import {
+  AnimationClip,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -30,6 +31,7 @@ import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
 import { bridge, isPerspective } from './bridge';
 import type { SurfaceMaterial } from './materials';
+import { bakeLoop, type GroupLink, type MeshLink } from './loopExport';
 import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 
 // ── Still image ─────────────────────────────────────────────────────
@@ -192,7 +194,12 @@ export type ExportOptions = {
   particles: boolean;
   bake: boolean;
   bakeSize: number;
+  /** Bake the motion loop as keyframes and shape keys (glTF and GLB only). */
+  loop?: { duration: number; shapeKeys: number } | null;
 };
+
+/** Shape keys beyond this many bytes are dropped (or thinned) so files stay openable. */
+const SHAPE_KEY_BUDGET = 80 * 1024 * 1024;
 
 function exportMaterial(src: Material, geometry: BufferGeometry, opts: ExportOptions): { material: Material; geometry: BufferGeometry; textures: Texture[] } {
   const textures: Texture[] = [];
@@ -241,12 +248,15 @@ function exportMaterial(src: Material, geometry: BufferGeometry, opts: ExportOpt
   return { material: m, geometry: geo, textures };
 }
 
-export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: () => void } {
+export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: () => void; meshes: MeshLink[]; groups: GroupLink[] } {
   const { content, scene: live, camera, stage } = bridge;
   if (!content || !live) throw new Error('Nothing to export yet.');
   const root = new Scene();
   root.name = 'Seedbed';
   const disposables: { dispose: () => void }[] = [];
+  // Live → exported pairs, so the motion loop can be sampled onto the copies.
+  const meshes: MeshLink[] = [];
+  const groups: GroupLink[] = [];
 
   const cloneMeshes = (src: Object3D, name: string) => {
     src.updateMatrixWorld(true);
@@ -265,6 +275,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
       out.name = mesh.name;
       new Matrix4().multiplyMatrices(toLocal, mesh.matrixWorld).decompose(out.position, out.quaternion, out.scale);
       group.add(out);
+      meshes.push({ live: mesh, out, parentInv: toLocal });
       if (material !== mesh.material) disposables.push(material);
       if (geometry !== mesh.geometry) disposables.push(geometry);
       textures.forEach((t) => disposables.push(t));
@@ -273,7 +284,12 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   };
 
   root.add(cloneMeshes(content, 'Composition'));
-  if (bridge.logo) root.add(cloneMeshes(bridge.logo, 'Logo'));
+  if (bridge.logo) {
+    // The logo group itself hovers, so its transform is what gets keyed.
+    const logo = cloneMeshes(bridge.logo, 'Logo');
+    root.add(logo);
+    groups.push({ live: bridge.logo, out: logo });
+  }
 
   if (opts.stage && stage) {
     stage.traverse((o) => {
@@ -323,34 +339,52 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   }
 
   root.updateMatrixWorld(true);
-  return { scene: root, dispose: () => disposables.forEach((d) => d.dispose()) };
+  return { scene: root, dispose: () => disposables.forEach((d) => d.dispose()), meshes, groups };
+}
+
+/** GLB bytes (or glTF JSON) of the current scene, with the motion loop baked in when asked. */
+export async function exportGLTF(opts: ExportOptions, binary: boolean): Promise<{ data: ArrayBuffer | object; notes: string[] }> {
+  const built = buildExportScene(opts);
+  let clones: BufferGeometry[] = [];
+  try {
+    let animations: AnimationClip[] = [];
+    const notes: string[] = [];
+    if (opts.loop) {
+      const baked = bakeLoop(built.meshes, built.groups, { duration: opts.loop.duration, samples: Math.max(24, Math.round(opts.loop.duration * 5)), shapeKeys: opts.loop.shapeKeys, budgetBytes: SHAPE_KEY_BUDGET });
+      clones = baked.clones;
+      notes.push(...baked.notes);
+      if (baked.clip) animations = [baked.clip];
+    }
+    const data = await new GLTFExporter().parseAsync(built.scene, { binary, maxTextureSize: 4096, animations });
+    return { data: data as ArrayBuffer | object, notes };
+  } finally {
+    clones.forEach((g) => g.dispose());
+    built.dispose();
+  }
 }
 
 export type ModelFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'usdz';
 
-export async function exportModel(format: ModelFormat, opts: ExportOptions): Promise<Blob> {
-  const { scene, dispose } = buildExportScene(opts);
+export async function exportModel(format: ModelFormat, opts: ExportOptions): Promise<{ blob: Blob; notes: string[] }> {
+  if (format === 'glb' || format === 'gltf') {
+    const { data, notes } = await exportGLTF(opts, format === 'glb');
+    const blob = format === 'glb' ? new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' }) : new Blob([JSON.stringify(data)], { type: 'model/gltf+json' });
+    return { blob, notes };
+  }
+  const { scene, dispose } = buildExportScene({ ...opts, loop: null });
   try {
     switch (format) {
-      case 'glb': {
-        const result = (await new GLTFExporter().parseAsync(scene, { binary: true, maxTextureSize: 4096 })) as ArrayBuffer;
-        return new Blob([result], { type: 'model/gltf-binary' });
-      }
-      case 'gltf': {
-        const result = await new GLTFExporter().parseAsync(scene, { binary: false, maxTextureSize: 4096 });
-        return new Blob([JSON.stringify(result)], { type: 'model/gltf+json' });
-      }
       case 'obj': {
         const text = new OBJExporter().parse(scene);
-        return new Blob([`# Exported from Seedbed\n${text}`], { type: 'text/plain' });
+        return { blob: new Blob([`# Exported from Seedbed\n${text}`], { type: 'text/plain' }), notes: [] };
       }
       case 'stl': {
         const view = new STLExporter().parse(scene, { binary: true }) as DataView;
-        return new Blob([view.buffer as ArrayBuffer], { type: 'model/stl' });
+        return { blob: new Blob([view.buffer as ArrayBuffer], { type: 'model/stl' }), notes: [] };
       }
       case 'usdz': {
         const bytes = await new USDZExporter().parseAsync(scene);
-        return new Blob([bytes as BlobPart], { type: 'model/vnd.usdz+zip' });
+        return { blob: new Blob([bytes as BlobPart], { type: 'model/vnd.usdz+zip' }), notes: [] };
       }
     }
   } finally {

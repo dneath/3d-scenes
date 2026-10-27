@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { aspectRatio } from '../state/doc';
-import { renderImage, exportModel, type ModelFormat } from '../scene/exporters';
+import { renderImage, exportModel, type ExportOptions, type ModelFormat } from '../scene/exporters';
+import { blenderKit, webEmbed } from '../scene/handoff';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
-import { CopyIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon } from '@phosphor-icons/react';
+import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon } from '@phosphor-icons/react';
 import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl, SwitchControl } from '../toolcraft/ui';
 import { Note, Row, Section } from './Section';
 import { toast } from './toast';
@@ -23,9 +24,9 @@ const SIZES: [string, string][] = [
 ];
 
 const FORMATS: { value: ModelFormat; label: string; note: string }[] = [
-  { value: 'glb', label: 'GLB · recommended', note: 'Best for Blender, Cinema 4D 2023+, Maya (glTF plug-in) and web. Keeps materials, baked patterns, colors and the camera.' },
+  { value: 'glb', label: 'GLB · recommended', note: 'Best for Blender, Cinema 4D 2023+, Maya (glTF plug-in) and web. Keeps materials, baked patterns, colors, camera, lights and the motion loop.' },
   { value: 'gltf', label: 'glTF · JSON', note: 'Same as GLB but as editable JSON with embedded buffers.' },
-  { value: 'usdz', label: 'USDZ · Universal Scene', note: 'For Maya, Cinema 4D and Apple tools that read USD. Keeps PBR materials and textures.' },
+  { value: 'usdz', label: 'USDZ · Universal Scene', note: 'For Maya, Cinema 4D and Apple tools that read USD. Keeps PBR materials and textures; no animation.' },
   { value: 'obj', label: 'OBJ · geometry', note: 'Geometry and vertex colors only. Opens anywhere; materials need rebuilding.' },
   { value: 'stl', label: 'STL · print', note: 'Geometry only, for 3D printing and CAD.' },
 ];
@@ -55,12 +56,26 @@ export function ExportPanel() {
   const [transparent, setTransparent] = useState(doc.background.type === 'transparent');
   const [format, setFormat] = useState<ModelFormat>('glb');
   const [withCamera, setWithCamera] = useState(true);
-  const [withLights, setWithLights] = useState(false);
+  const [withLights, setWithLights] = useState(true);
   const [withStage, setWithStage] = useState(true);
   const [withParticles, setWithParticles] = useState(true);
   const [bake, setBake] = useState(true);
   const [bakeSize, setBakeSize] = useState('1024');
   const [busy, setBusy] = useState<string | null>(null);
+  const moving = bool(doc.motion, 'enabled');
+  const surfaceMotion = moving && (num(doc.motion, 'ripple', 0) > 0 || num(doc.motion, 'wobble', 0) > 0);
+  const [animate, setAnimate] = useState(true);
+  const [shapeKeys, setShapeKeys] = useState('12');
+  const [kit, setKit] = useState(true);
+  const [kitFps, setKitFps] = useState('30');
+  const [parallax, setParallax] = useState('0.5');
+  const [webBackdrop, setWebBackdrop] = useState(doc.background.type !== 'transparent');
+  const [webShadows, setWebShadows] = useState(bool(doc.lighting, 'shadows'));
+  const loopFor = (on: boolean) => (on && moving ? { duration: num(doc.motion, 'duration', 12), shapeKeys: Number(shapeKeys) } : null);
+  const report = (what: string, blob: Blob, notes: string[]) => {
+    toast(`Saved ${what} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+    notes.forEach((n) => toast(n));
+  };
   const openLook = useRef<HTMLInputElement>(null);
   const [loopSize, setLoopSize] = useState('1920');
   const [loopFps, setLoopFps] = useState('30');
@@ -70,6 +85,7 @@ export function ExportPanel() {
   const [w, h] = imageSize(String(doc.view.aspect), Number(size));
   const formatNote = FORMATS.find((f) => f.value === format)?.note;
   const rich = format === 'glb' || format === 'gltf' || format === 'usdz';
+  const gltfLike = format === 'glb' || format === 'gltf';
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -188,9 +204,53 @@ export function ExportPanel() {
           </Row>
         ) : null}
         {rich ? <Toggle label="Camera" checked={withCamera} onChange={setWithCamera} hint="Includes the current camera so the 3D app opens on the same framing." /> : null}
-        {rich ? <Toggle label="Lights" checked={withLights} onChange={setWithLights} hint="Adds the key and rim lights. Most artists relight in their renderer." /> : null}
+        {rich ? <Toggle label="Lights" checked={withLights} onChange={setWithLights} hint="Adds the key and rim lights as real lights, so the file is lit like the app. Turn off to relight from scratch." /> : null}
         <Toggle label="Stage" checked={withStage} onChange={setWithStage} />
         <Toggle label="Particles" checked={withParticles} onChange={setWithParticles} hint="Droplets and confetti. Dust, embers and fuzz are preview-only." />
+        {gltfLike && moving ? (
+          <Toggle
+            label="Animation"
+            checked={animate}
+            onChange={setAnimate}
+            hint={`Bakes one ${num(doc.motion, 'duration', 12).toFixed(1)} s motion loop into the file: moving objects and the logo's hover as keyframes, ripple and wobble as shape keys. The last key repeats the first, so it loops without a seam.`}
+          />
+        ) : null}
+        {gltfLike && animate && surfaceMotion ? (
+          <Row>
+            <SegmentedControl
+              name="Shape keys"
+              value={shapeKeys}
+              options={[
+                { value: '6', label: '6' },
+                { value: '12', label: '12' },
+                { value: '24', label: '24' },
+              ]}
+              onValueChange={setShapeKeys}
+            />
+          </Row>
+        ) : null}
+        {format === 'glb' ? (
+          <Toggle
+            label="Blender kit"
+            checked={kit}
+            onChange={setKit}
+            hint="Saves a .zip with the GLB, the studio light as an HDR, a README for Cinema 4D and Maya, and a script that sets the scene up in Blender: frame rate, loop range, camera, world and color management."
+          />
+        ) : null}
+        {format === 'glb' && kit ? (
+          <Row>
+            <SegmentedControl
+              name="Kit frame rate"
+              value={kitFps}
+              options={[
+                { value: '24', label: '24 fps' },
+                { value: '30', label: '30 fps' },
+                { value: '60', label: '60 fps' },
+              ]}
+              onValueChange={setKitFps}
+            />
+          </Row>
+        ) : null}
         <Row>
           <Button
             type="button"
@@ -199,25 +259,78 @@ export function ExportPanel() {
             disabled={!!busy}
             onClick={() =>
               run('model', async () => {
-                toast(`Building ${format.toUpperCase()}…`);
+                toast(format === 'glb' && kit ? 'Building the Blender kit…' : `Building ${format.toUpperCase()}…`);
                 await new Promise((r) => setTimeout(r, 30));
-                const blob = await exportModel(format, {
+                const opts: ExportOptions = {
                   camera: withCamera,
                   lights: withLights,
                   stage: withStage,
                   particles: withParticles,
                   bake,
                   bakeSize: Number(bakeSize),
-                });
-                const result = await saveFile(`${slug(doc)}.${format}`, blob);
-                if (result === 'saved') toast(`Saved ${format.toUpperCase()} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+                  loop: gltfLike ? loopFor(animate) : null,
+                };
+                if (format === 'glb' && kit) {
+                  const { blob, notes } = await blenderKit(doc, opts, slug(doc), Number(kitFps));
+                  if ((await saveFile(`${slug(doc)}-blender-kit.zip`, blob)) === 'saved') report('Blender kit', blob, notes);
+                  return;
+                }
+                const { blob, notes } = await exportModel(format, opts);
+                if ((await saveFile(`${slug(doc)}.${format}`, blob)) === 'saved') report(format.toUpperCase(), blob, notes);
               })
             }
           >
-            <DownloadSimpleIcon /> Save {format.toUpperCase()}
+            {format === 'glb' && kit ? <CubeIcon /> : <DownloadSimpleIcon />} {format === 'glb' && kit ? 'Save Blender kit' : `Save ${format.toUpperCase()}`}
           </Button>
         </Row>
         {insideArtifact() ? <Note>In this preview, 3D files arrive inside a .zip.</Note> : null}
+      </Section>
+
+      <Section title="Web embed">
+        <Note>
+          A live version of this scene for any website: the {moving ? 'looping ' : ''}scene with its camera, lights and studio reflections, plus a{' '}
+          {'<seedbed-scene>'} element and copy-paste snippets for HTML and React.
+        </Note>
+        <Row>
+          <SegmentedControl
+            name="Pointer follow"
+            value={parallax}
+            options={[
+              { value: '0', label: 'Off' },
+              { value: '0.3', label: 'Subtle' },
+              { value: '0.6', label: 'Medium' },
+              { value: '1', label: 'Strong' },
+            ]}
+            onValueChange={setParallax}
+          />
+        </Row>
+        <Toggle label="Backdrop" checked={webBackdrop} onChange={setWebBackdrop} hint="Paints the backdrop behind the canvas in CSS. Off leaves it transparent, so the scene sits on your page." />
+        <Toggle label="Shadows" checked={webShadows} onChange={setWebShadows} hint="Soft shadows from the key light. Costs a little performance on phones." />
+        <Row>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            loading={busy === 'web'}
+            disabled={!!busy}
+            onClick={() =>
+              run('web', async () => {
+                toast('Building the web embed…');
+                await new Promise((r) => setTimeout(r, 30));
+                const { blob, notes } = await webEmbed(
+                  doc,
+                  { camera: true, lights: true, stage: true, particles: true, bake: true, bakeSize: 1024, loop: loopFor(true) },
+                  { parallax: Number(parallax), backdrop: webBackdrop, shadows: webShadows },
+                  slug(doc),
+                );
+                if ((await saveFile(`${slug(doc)}-web.zip`, blob)) === 'saved') report('web embed', blob, notes);
+              })
+            }
+          >
+            <BrowserIcon /> Save web embed
+          </Button>
+        </Row>
+        <Note>Open preview.html from the .zip to try it; README.md shows how to drop it into a site.</Note>
       </Section>
 
       <Section title="Look">
