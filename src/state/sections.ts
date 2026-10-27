@@ -335,7 +335,7 @@ export const EFFECTS: ParamDef[] = [
     rand: [-0.35, 0.35],
     hint: 'Where the sharp plane sits. 0 is the point the camera orbits; drag left to bring focus toward the front of the composition, right to push it toward the back.',
   }),
-  range('sharpDepth', 'Sharp depth', 0, 1, 0.35, {
+  range('sharpDepth', 'Sharp depth', 0, 1, 0.3, {
     step: 0.01,
     when: (v) => v.dof === true,
     rand: [0.15, 0.6],

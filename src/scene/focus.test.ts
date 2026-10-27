@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PerspectiveCamera } from 'three';
 import { CircleOfConfusionMaterial } from 'postprocessing';
 import { addSharpZone, focusPlane } from './focus';
 import { BUDGET, nextAuto } from './budget';
@@ -27,7 +28,7 @@ describe('depth of field focuses on the composition', () => {
   });
 
   it('gives the blur a sharp zone around the focus plane', () => {
-    const coc = new CircleOfConfusionMaterial();
+    const coc = new CircleOfConfusionMaterial(new PerspectiveCamera());
     addSharpZone(coc);
     expect(coc.uniforms.sharpZone.value).toBe(0);
     expect(coc.fragmentShader).toContain('smoothstep(sharpZone,sharpZone+focusRange,abs(signedDistance))');

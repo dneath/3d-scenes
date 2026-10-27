@@ -3,7 +3,7 @@
 // so dragging a slider never rebuilds the composer.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { HalfFloatType, Sphere, Vector2, Vector3 } from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { EffectComposer } from '@react-three/postprocessing';
 import {
   BlendFunction,
@@ -46,9 +46,29 @@ export function Effects() {
       }),
     [],
   );
+  // Focus follows the composition (focus.ts): from the camera's distance to the point it orbits (the
+  // orbit controls' target while you orbit or pan, the saved pose otherwise, as in the web embed) and
+  // the composition's size. It's worked out each time the effect renders, so the viewport, PNG and
+  // video exports and the web embed all focus the same way, however the camera got where it is.
+  const controls = useThree((s) => s.controls) as { target?: Vector3 } | null;
+  const focus = useRef({ controls, at: 0, depth: 0.3 });
+  focus.current = { controls, at: num(fx, 'focusAt', 0), depth: num(fx, 'sharpDepth', 0.3) };
   const dof = useMemo(() => {
     const effect = new DepthOfFieldEffect(camera, { focusDistance: 10, focusRange: 4, bokehScale: 3 });
     addSharpZone(effect.cocMaterial);
+    const orbitPoint = new Vector3();
+    const sphere = new Sphere();
+    const update = effect.update.bind(effect);
+    effect.update = (...args: Parameters<typeof update>) => {
+      const { controls, at, depth } = focus.current;
+      const target = controls?.target ?? orbitPoint.fromArray(useStore.getState().doc.camera.target);
+      const radius = useSceneInfo.getState().bounds.getBoundingSphere(sphere).radius;
+      const plane = focusPlane(camera.position.distanceTo(target), radius, at, depth, camera.near);
+      effect.cocMaterial.focusDistance = plane.focusDistance;
+      effect.cocMaterial.focusRange = plane.focusRange;
+      effect.cocMaterial.uniforms.sharpZone.value = plane.sharpZone;
+      update(...args);
+    };
     return effect;
   }, [camera]);
   const fringe = useMemo(() => new ChromaticAberrationEffect({ offset: new Vector2(0.001, 0.001), radialModulation: true, modulationOffset: 0.2 }), []);
@@ -117,22 +137,6 @@ export function Effects() {
       dof.bokehScale = num(fx, 'bokeh', 3) * scale;
     };
   }, [fx, grain, dof]);
-
-  // Focus follows the composition (focus.ts): every frame, from the camera's distance to the point it
-  // orbits (the orbit controls' target while you orbit or pan, the saved pose otherwise, as in the
-  // web embed) and the composition's size, so it holds through zoom, orbit, looks and exports.
-  const controls = useThree((s) => s.controls) as { target?: Vector3 } | null;
-  const orbitPoint = useMemo(() => new Vector3(), []);
-  const sphere = useMemo(() => new Sphere(), []);
-  useFrame(() => {
-    if (!bool(fx, 'dof')) return;
-    const target = controls?.target ?? orbitPoint.fromArray(useStore.getState().doc.camera.target);
-    const radius = useSceneInfo.getState().bounds.getBoundingSphere(sphere).radius;
-    const plane = focusPlane(camera.position.distanceTo(target), radius, num(fx, 'focusAt', 0), num(fx, 'sharpDepth', 0.35), camera.near);
-    dof.cocMaterial.focusDistance = plane.focusDistance;
-    dof.cocMaterial.focusRange = plane.focusRange;
-    dof.cocMaterial.uniforms.sharpZone.value = plane.sharpZone;
-  });
 
   const showBloom = num(fx, 'bloom', 0) > 0.001;
   const showDiffusion = num(fx, 'diffusion', 0) > 0.001;
