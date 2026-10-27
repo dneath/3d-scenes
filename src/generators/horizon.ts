@@ -43,7 +43,7 @@ export const horizon: GeneratorDef = {
     toggle('water', 'Water', false, { rand: 0.3 }),
     range('waterLevel', 'Water level', -1, 1, -0.1, { step: 0.01, bipolar: true, when: (v) => v.water === true }),
   ],
-  build(v: Values, { seed }) {
+  build(v: Values, { seed, logo }) {
     const rng = createRng(seed, 'horizon');
     const noise = createNoise3(seed, 'horizon');
     const hills = Math.round(num(v, 'hills', 3));
@@ -91,7 +91,8 @@ export const horizon: GeneratorDef = {
     };
 
     // Place the orb first so a resting orb can press its hollow into the layer it sits on.
-    const orbOn = bool(v, 'orb');
+    // A logo takes the orb's role as the centerpiece.
+    const orbOn = bool(v, 'orb') && !logo;
     const r = num(v, 'orbSize', 1.3);
     const ox = num(v, 'orbX', 0.35) * 9;
     const orbLayer = Math.min(hills - 1, 1);

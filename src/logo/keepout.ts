@@ -1,0 +1,220 @@
+// The keep-out: the room generated forms must leave around the logo. It is
+// the logo's own volume grown by the clear space, plus the column of space
+// between the camera and the logo, because legibility is decided along the
+// view rays. Generated geometry is moved out of it once, when the scene is
+// built, so the result is deterministic and exports as it looks:
+//
+//   - sheets, ribbons, tubes and blobs keep their shape: the logo comes
+//     forward along the view axis until it sits in front of them, scaled so
+//     its size in the frame doesn't change (denting them read as damage);
+//   - terrain dips under the logo's width, so hills part for it;
+//   - rigid pieces (still-life primitives) slide sideways out of the column.
+import { BufferAttribute, Euler, Matrix3, Matrix4, Quaternion, Sphere, Vector3, type BufferGeometry } from 'three';
+import type { GenItem } from '../generators/types';
+import type { ParsedLogo } from './ingest';
+import type { LogoPlacement } from './place';
+
+export type KeepOut = {
+  placement: LogoPlacement;
+  /** Clear space in world units. */
+  clear: number;
+  /** Half the logo's thickness in world units. */
+  half: number;
+  /** Half the logo's width and height in world units. */
+  halfW: number;
+  halfH: number;
+  /** A sphere that holds the logo plus its clear space, in world units. */
+  radius: number;
+  /** Distance from the camera to the logo plane (perspective only). */
+  planeDistance: number;
+  /** Signed distance of q, projected through the camera onto the logo plane, to the logo outline (world units; negative inside). */
+  footprint: (q: Vector3) => number;
+  /** How far q sits in front of the logo plane, toward the camera. */
+  depth: (q: Vector3) => number;
+};
+
+export function makeKeepOut(logo: ParsedLogo, placement: LogoPlacement, thickness: number, clearance: number): KeepOut {
+  const s = placement.scale;
+  const clear = clearance * logo.height * s;
+  const { center, right, up, normal, camera, ortho } = placement;
+  const D = camera.clone().sub(center).dot(normal);
+  const tmp = new Vector3();
+  const footprint = (q: Vector3) => {
+    tmp.copy(q).sub(center);
+    let x = tmp.dot(right);
+    let y = tmp.dot(up);
+    if (!ortho) {
+      const along = D - tmp.dot(normal);
+      if (along <= 1e-3) return Infinity;
+      x *= D / along;
+      y *= D / along;
+    }
+    return logo.field.sample(x / s, y / s) * s;
+  };
+  const depth = (q: Vector3) => tmp.copy(q).sub(center).dot(normal);
+  return {
+    placement,
+    clear,
+    half: (thickness * s) / 2,
+    halfW: (logo.width * s) / 2,
+    halfH: (logo.height * s) / 2,
+    radius: Math.hypot(logo.width, logo.height) * 0.5 * s + clear,
+    planeDistance: D,
+    footprint,
+    depth,
+  };
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function itemMatrix(item: GenItem): Matrix4 {
+  const sc = item.scale ?? 1;
+  return new Matrix4().compose(
+    new Vector3(...(item.position ?? [0, 0, 0])),
+    new Quaternion().setFromEuler(new Euler(...(item.rotation ?? [0, 0, 0]))),
+    typeof sc === 'number' ? new Vector3(sc, sc, sc) : new Vector3(...sc),
+  );
+}
+
+/**
+ * Clears the keep-out. `composition` maps the generator's space to world space.
+ * Returns the items (moved geometry is cloned first), the clones to dispose
+ * later, and `lift`: how far the logo must come toward the camera to sit in
+ * front of the sheets and ribbons under it. The logo is scaled to match, so it
+ * keeps its size in the frame.
+ */
+export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4): { items: GenItem[]; clones: BufferGeometry[]; lift: number } {
+  const clones: BufferGeometry[] = [];
+  const { right, up, center, ortho } = ko.placement;
+  // A wide falloff, scaled to the logo, so the ground parts in one smooth sweep instead of a notch with walls.
+  const feather = ko.clear + Math.max(ko.halfW, ko.halfH) * 1.4;
+  const behindBy = ko.half + ko.clear;
+  // Room in front of the forms for the clear space and for motion (ripple and float move them a little).
+  const margin = ko.half + ko.clear * 0.3;
+  const q = new Vector3();
+  const rel = new Vector3();
+  const shift = new Vector3();
+  let lift = 0;
+
+  const out = items.map((item) => {
+    if (item.role === 'water') return item;
+    const world = composition.clone().multiply(itemMatrix(item));
+    if (item.rigid) return slideAside(item, world, composition, ko);
+    const pos = item.geometry.getAttribute('position') as BufferAttribute;
+
+    if (!item.still) {
+      // Sheets, ribbons and blobs keep their shape; the logo comes forward past whatever crosses its outline.
+      for (let i = 0; i < pos.count; i++) {
+        q.fromBufferAttribute(pos, i).applyMatrix4(world);
+        const d = ko.depth(q);
+        if (d + margin > lift && ko.footprint(q) < ko.clear * 0.5) lift = d + margin;
+      }
+      return item;
+    }
+
+    // Terrain: lower the ground under the logo's width so its lower edge stays clear.
+    const toLocal = new Matrix3().setFromMatrix4(world.clone().invert());
+    const moved = Float32Array.from(pos.array as Float32Array);
+    const touched = new Uint8Array(pos.count);
+    let any = false;
+    for (let i = 0; i < pos.count; i++) {
+      q.fromBufferAttribute(pos, i).applyMatrix4(world);
+      const d = ko.depth(q);
+      // Full depth from the logo's back face forward, easing to nothing further back, so there is no wall where the dip ends.
+      const wd = smoothstep(-(behindBy + feather), -ko.half, d);
+      if (wd <= 0) continue;
+      const k = ortho ? 1 : Math.max(1e-3, (ko.planeDistance - d) / ko.planeDistance);
+      rel.copy(q).sub(center);
+      const x = rel.dot(right) / k;
+      const y = rel.dot(up) / k;
+      const drop = y + ko.halfH + ko.clear;
+      if (drop <= 0) continue;
+      // The deeper the dip, the wider the valley, so its sides stay gentle slopes rather than walls.
+      const wx = 1 - smoothstep(ko.halfW + ko.clear, ko.halfW + ko.clear + feather + drop * 2.5, Math.abs(x));
+      const need = drop * k;
+      if (wx <= 0) continue;
+      // Down the logo plane's up axis, which keeps depth, so the projected drop is exact.
+      shift.copy(up).multiplyScalar(-need * wx * wd).applyMatrix3(toLocal);
+      moved[i * 3] += shift.x;
+      moved[i * 3 + 1] += shift.y;
+      moved[i * 3 + 2] += shift.z;
+      touched[i] = 1;
+      any = true;
+    }
+    if (!any) return item;
+    const geometry = item.geometry.clone();
+    geometry.setAttribute('position', new BufferAttribute(moved, 3));
+    reshade(geometry, item.geometry.getAttribute('normal') as BufferAttribute | undefined, touched);
+    geometry.computeBoundingSphere();
+    geometry.computeBoundingBox();
+    clones.push(geometry);
+    return { ...item, geometry };
+  });
+  // Never closer than 40% of the way from the camera.
+  if (!ortho) lift = Math.min(lift, ko.planeDistance * 0.6);
+  return { items: out, clones, lift };
+}
+
+/** Rigid pieces keep their shape: slide them sideways (in the logo plane) until they clear the column. */
+function slideAside(item: GenItem, world: Matrix4, composition: Matrix4, ko: KeepOut): GenItem {
+  if (!item.geometry.boundingSphere) item.geometry.computeBoundingSphere();
+  const sphere = (item.geometry.boundingSphere ?? new Sphere()).clone().applyMatrix4(world);
+  const c = sphere.center.clone();
+  const d = ko.depth(c);
+  if (d < -(ko.half + ko.clear + sphere.radius)) return item;
+  const { right, up, center, ortho } = ko.placement;
+  // Sliding within the logo plane keeps depth, so the piece's apparent radius on that plane is fixed.
+  const r = ortho ? sphere.radius : (sphere.radius * ko.planeDistance) / Math.max(ko.planeDistance * 0.05, ko.planeDistance - d);
+  const rel = c.clone().sub(center);
+  const dir = right.clone().multiplyScalar(rel.dot(right)).addScaledVector(up, rel.dot(up));
+  if (dir.lengthSq() < 1e-8) {
+    const a = (item.index * 2.399963) % (Math.PI * 2);
+    dir.copy(right).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+  }
+  dir.normalize();
+  const step = ko.clear * 0.25 + 0.04 * ko.placement.scale;
+  const start = c.clone();
+  for (let k = 0; k < 120 && ko.footprint(c) < ko.clear + r; k++) c.addScaledVector(dir, step);
+  if (c.equals(start)) return item;
+  const delta = c.sub(start).applyMatrix3(new Matrix3().setFromMatrix4(composition.clone().invert()));
+  const p = item.position ?? [0, 0, 0];
+  return { ...item, position: [p[0] + delta.x, p[1] + delta.y, p[2] + delta.z] };
+}
+
+/**
+ * New normals where points moved, the original ones everywhere else. Moved points
+ * that share a position (UV seams) blend their normals, but only with neighbours
+ * facing within 60°, so real creases stay sharp.
+ */
+function reshade(geometry: BufferGeometry, original: BufferAttribute | undefined, touched: Uint8Array) {
+  geometry.computeVertexNormals();
+  const normal = geometry.getAttribute('normal') as BufferAttribute;
+  const pos = geometry.getAttribute('position') as BufferAttribute;
+  if (original && original.count === normal.count)
+    for (let i = 0; i < normal.count; i++) if (!touched[i]) normal.setXYZ(i, original.getX(i), original.getY(i), original.getZ(i));
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i++) {
+    if (!touched[i]) continue;
+    const key = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    const g = groups.get(key);
+    if (g) g.push(i);
+    else groups.set(key, [i]);
+  }
+  const a = new Vector3();
+  const b = new Vector3();
+  const sum = new Vector3();
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    const blended = ids.map((i) => {
+      a.fromBufferAttribute(normal, i);
+      sum.set(0, 0, 0);
+      for (const j of ids) if (a.dot(b.fromBufferAttribute(normal, j)) > 0.5) sum.add(b);
+      return sum.normalize().clone();
+    });
+    ids.forEach((i, k) => normal.setXYZ(i, blended[k].x, blended[k].y, blended[k].z));
+  }
+  normal.needsUpdate = true;
+}

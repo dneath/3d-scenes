@@ -3,9 +3,10 @@
 // distance tells how far a point is from the mark (negative inside), and the
 // gradient points the way out.
 //
-// The 2D field is built on a grid: contours are filled by scanline with the
-// even-odd rule (so letter counters and other holes stay open), then an exact
-// Euclidean distance transform (Felzenszwalb & Huttenlocher) runs for the
+// The 2D field is built on a grid. Each shape (an outline plus its holes) is
+// filled by scanline with the even-odd rule, so letter counters stay open, and
+// shapes are unioned, so overlapping paths never punch false holes. An exact
+// Euclidean distance transform (Felzenszwalb & Huttenlocher) then runs for the
 // inside and the outside. Sampling is bilinear, so lookups are cheap enough to
 // deform tens of thousands of vertices.
 
@@ -16,9 +17,13 @@ export type Field2D = {
   sample: (x: number, y: number) => number;
   min: [number, number];
   max: [number, number];
+  /** About half the width of the mark's thinnest strokes (10th percentile of its inner ridge). */
+  thinHalfWidth: number;
 };
 
-export function buildField2D(contours: Contour[], res = 256, padRatio = 0.6): Field2D {
+/** `shapes`: each entry is one shape's contours (outline first, then holes). */
+export function buildField2D(shapes: Contour[][], res = 256, padRatio = 0.6): Field2D {
+  const contours = shapes.flat();
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -30,7 +35,7 @@ export function buildField2D(contours: Contour[], res = 256, padRatio = 0.6): Fi
       x1 = Math.max(x1, x);
       y1 = Math.max(y1, y);
     }
-  if (!Number.isFinite(x0)) return { sample: () => Infinity, min: [0, 0], max: [0, 0] };
+  if (!Number.isFinite(x0)) return { sample: () => Infinity, min: [0, 0], max: [0, 0], thinHalfWidth: 0 };
   const span = Math.max(x1 - x0, y1 - y0, 1e-6);
   const pad = span * padRatio;
   x0 -= pad;
@@ -41,24 +46,26 @@ export function buildField2D(contours: Contour[], res = 256, padRatio = 0.6): Fi
   const w = Math.ceil((x1 - x0) / cell) + 1;
   const h = Math.ceil((y1 - y0) / cell) + 1;
 
-  // Even-odd scanline fill at cell centers.
+  // Scanline fill at cell centers: even-odd within each shape, unioned across shapes.
   const inside = new Uint8Array(w * h);
   const xs: number[] = [];
-  for (let j = 0; j < h; j++) {
-    const y = y0 + j * cell;
-    xs.length = 0;
-    for (const c of contours) {
-      for (let k = 0, n = c.length; k < n; k++) {
-        const [ax, ay] = c[k];
-        const [bx, by] = c[(k + 1) % n];
-        if (ay > y !== by > y) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+  for (const shape of shapes) {
+    for (let j = 0; j < h; j++) {
+      const y = y0 + j * cell;
+      xs.length = 0;
+      for (const c of shape) {
+        for (let k = 0, n = c.length; k < n; k++) {
+          const [ax, ay] = c[k];
+          const [bx, by] = c[(k + 1) % n];
+          if (ay > y !== by > y) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+        }
       }
-    }
-    xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const i0 = Math.max(0, Math.ceil((xs[k] - x0) / cell));
-      const i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell));
-      for (let i = i0; i <= i1; i++) inside[j * w + i] = 1;
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / cell));
+        const i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell));
+        for (let i = i0; i <= i1; i++) inside[j * w + i] = 1;
+      }
     }
   }
 
@@ -66,6 +73,17 @@ export function buildField2D(contours: Contour[], res = 256, padRatio = 0.6): Fi
   const insideDist = edt(inside, w, h, 0);
   const field = new Float32Array(w * h);
   for (let k = 0; k < w * h; k++) field[k] = inside[k] ? -(insideDist[k] - 0.5) * cell : (outsideDist[k] - 0.5) * cell;
+
+  // The inner ridge (cells deeper than all four neighbours) runs along stroke centerlines; its depth is half the stroke width.
+  const ridge: number[] = [];
+  for (let j = 1; j < h - 1; j++)
+    for (let i = 1; i < w - 1; i++) {
+      const k = j * w + i;
+      const v = field[k];
+      if (v < 0 && v <= field[k - 1] && v <= field[k + 1] && v <= field[k - w] && v <= field[k + w]) ridge.push(-v);
+    }
+  ridge.sort((a, b) => a - b);
+  const thinHalfWidth = ridge.length ? ridge[Math.floor(ridge.length * 0.1)] : 0;
 
   const sample = (x: number, y: number) => {
     const fx = (x - x0) / cell;
@@ -86,7 +104,7 @@ export function buildField2D(contours: Contour[], res = 256, padRatio = 0.6): Fi
     const d = field[(j + 1) * w + i + 1];
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
   };
-  return { sample, min: [x0, y0], max: [x1, y1] };
+  return { sample, min: [x0, y0], max: [x1, y1], thinHalfWidth };
 }
 
 /** Distance (in cells) from each cell to the nearest cell whose mask equals `target`. */

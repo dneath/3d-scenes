@@ -16,6 +16,7 @@ import { Rail } from './Rail';
 import { ParamList } from './controls/ParamList';
 import { GeneratorGlyph } from './icons';
 import { MyLooks } from './MyLooks';
+import { LogoSection } from './LogoSection';
 
 /** Rows that read as a pressed choice in tungsten, the kit's selection tone. */
 const choiceClass =
@@ -28,6 +29,7 @@ export function LeftRail({ className }: { className?: string }) {
       <Looks />
       <Generators />
       <ShapeSection />
+      <LogoSection />
       <Section title="Composition" onReset={() => useStore.getState().resetSection('composition')} defaultOpen={false}>
         <CompositionParams />
       </Section>

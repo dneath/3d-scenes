@@ -343,7 +343,7 @@ export const stilllife: GeneratorDef = {
     range('tumble', 'Tumble', 0, 1, 0.4, { step: 0.01, when: (v) => v.arrange !== 'iso', hint: 'Random rotation. Piled shapes only spin on the ground.' }),
     range('roundness', 'Roundness', 0, 1, 0.3, { step: 0.01, hint: 'Corner radius for blocks.' }),
   ],
-  build(v: Values, { seed }) {
+  build(v: Values, { seed, logo }) {
     const rng = createRng(seed, 'stilllife');
     const arrange = str(v, 'arrange', 'iso');
     const kit = KITS[str(v, 'kit', 'iso')] ?? KITS.all;
@@ -354,14 +354,19 @@ export const stilllife: GeneratorDef = {
     const tumble = num(v, 'tumble', 0.4);
     const roundness = num(v, 'roundness', 0.3);
 
-    if (arrange === 'iso') return isometric(rng, kit, count, size, sizeVar, spread, num(v, 'steps', 0.45), roundness);
-    if (arrange === 'cluster') return cluster(rng, kit, count, size, sizeVar, spread, tumble, roundness);
-    return loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness);
+    const items =
+      arrange === 'iso'
+        ? isometric(rng, kit, count, size, sizeVar, spread, num(v, 'steps', 0.45), roundness, !!logo)
+        : arrange === 'cluster'
+          ? cluster(rng, kit, count, size, sizeVar, spread, tumble, roundness, !!logo)
+          : loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness);
+    // Solid primitives keep their shape around a logo: they move aside instead of denting.
+    return items.map((it) => ({ ...it, rigid: true }));
   },
 };
 
 /** Plinth with stepped terraces; objects sit on cell tops, rotated in quarter turns. */
-function isometric(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, steps: number, roundness: number): GenItem[] {
+function isometric(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, steps: number, roundness: number, logo: boolean): GenItem[] {
   const N = Math.max(3, Math.min(7, Math.round(Math.sqrt(count) * 1.2) + 1));
   const cell = size * 0.9 * spread;
   const items: GenItem[] = [];
@@ -404,9 +409,10 @@ function isometric(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVa
   cells.sort((a, b) => Math.hypot(a[0] - (N - 1) / 2, a[1] - (N - 1) / 2) - Math.hypot(b[0] - (N - 1) / 2, b[1] - (N - 1) / 2));
   const heroCell = cells.shift()!;
   cells.sort(() => rng() - 0.5);
-  const placements = [heroCell, ...cells].slice(0, count);
+  // A logo takes the hero's place: its cell stays empty.
+  const placements = logo ? cells.slice(0, count - 1) : [heroCell, ...cells].slice(0, count);
   placements.forEach(([cx, cz], k) => {
-    const hero = k === 0;
+    const hero = k === 0 && !logo;
     const heroShapes: ShapeId[] = ['doorway', 'quarter', 'sphere', 'arch', 'stairs'];
     const shape = hero ? rng.pick(heroShapes) : rng.pick(kit);
     const s = hero ? cell * 1.5 : cell * (0.9 - sizeVar * rng.range(0, 0.5));
@@ -429,23 +435,27 @@ function isometric(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVa
   return items.map((it) => ({ ...it, position: [it.position![0], it.position![1] - cell * 0.6, it.position![2]] as Vec3 }));
 }
 
-/** One hero form, mid-size companions around it, then small accents further out. */
-function cluster(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number): GenItem[] {
+/** One hero form, mid-size companions around it, then small accents further out. With a logo, the companions ring the empty center instead. */
+function cluster(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number, logo: boolean): GenItem[] {
   const items: GenItem[] = [];
   const placed: { c: Vector3; r: number }[] = [];
   const fits = (c: Vector3, r: number, pad: number) => placed.every((o) => o.c.distanceTo(c) > (o.r + r) * pad);
   const heroShape = rng.pick(['box', 'sphere', 'torus', 'capsule', 'box'] as ShapeId[]);
   const hero = buildShape(heroShape, size * 1.7, rng, Math.max(roundness, 0.5));
-  items.push({
-    geometry: hero.geometry,
-    rotation: [rng.range(-0.5, 0.5) * tumble, rng.range(-0.8, 0.8), rng.range(-0.4, 0.4) * tumble],
-    t: 0,
-    index: 0,
-    uvAspect: hero.uvAspect,
-    role: 'hero',
-    castShadow: true,
-    name: 'Hero',
-  });
+  // Draw the hero's turn even when a logo replaces it, so the rest of the seed lays out the same either way.
+  const heroTurn: Vec3 = [rng.range(-0.5, 0.5) * tumble, rng.range(-0.8, 0.8), rng.range(-0.4, 0.4) * tumble];
+  if (logo) hero.geometry.dispose();
+  else
+    items.push({
+      geometry: hero.geometry,
+      rotation: heroTurn,
+      t: 0,
+      index: 0,
+      uvAspect: hero.uvAspect,
+      role: 'hero',
+      castShadow: true,
+      name: 'Hero',
+    });
   placed.push({ c: new Vector3(), r: hero.radius });
   const mids = Math.min(count - 1, Math.max(3, Math.round(count * 0.35)));
   // Deal shapes from a shuffled deck so a cluster shows as many different forms as possible.

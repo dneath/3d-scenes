@@ -8,6 +8,7 @@ import { bool, str } from '../state/params';
 import { GENERATORS } from '../generators';
 import { intakeFile } from '../lib/intake';
 import { SceneContents } from './SceneContents';
+import { LogoLayer } from './LogoLayer';
 import { Lighting } from './Lighting';
 import { Atmosphere } from './Atmosphere';
 import { Effects } from './Effects';
@@ -140,6 +141,7 @@ export function Viewport() {
             <Lighting />
             <Atmosphere />
             <SceneContents />
+            <LogoLayer />
             <Effects />
           </Canvas>
           <Marks guides={guides} />

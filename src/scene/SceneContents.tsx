@@ -1,7 +1,7 @@
 // Builds the generated composition: geometry from the active generator,
 // colors from the palette, surfaces from Material + Pattern.
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Box3, CubeTexture, MeshPhysicalMaterial, SRGBColorSpace, Vector3, type Group, type Material } from 'three';
+import { Box3, CubeTexture, Euler, Matrix4, MeshPhysicalMaterial, Quaternion, SRGBColorSpace, Vector3, type Group, type Material } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { GENERATORS, type GenItem } from '../generators';
 import { useAssets } from '../state/assets';
@@ -13,6 +13,10 @@ import { applySurface, createSurfaceMaterial, paintItems, type SurfaceMaterial }
 import { applyFuzz, createFuzzMaterial, type FuzzMaterial } from './fuzz';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { loopPhase, motionHeld, registerMotion } from './motion';
+import { logoDepth, parseLogo } from '../logo/ingest';
+import { SAMPLE_LOGO } from '../logo/sample';
+import { placeLogo } from '../logo/place';
+import { clearForLogo, makeKeepOut } from '../logo/keepout';
 
 const DEG = Math.PI / 180;
 
@@ -22,6 +26,13 @@ export function SceneContents() {
   const seed = useDoc((d) => d.seed);
   const source = useAssets((s) => s.source);
   const version = useAssets((s) => s.version);
+  const logoVals = useDoc((d) => d.logo);
+  const logoFile = useDoc((d) => d.logoFile);
+  const logoOn = bool(logoVals, 'enabled');
+  const logo = useMemo(() => {
+    const parsed = logoOn ? parseLogo(logoFile?.text ?? SAMPLE_LOGO) : null;
+    return parsed && !parsed.strokeOnly ? parsed : null;
+  }, [logoOn, logoFile]);
 
   // Heavy rebuilds trail slider drags instead of blocking them.
   const deferredShape = useDeferredValue(shapeValues);
@@ -30,12 +41,12 @@ export function SceneContents() {
 
   const items = useMemo<GenItem[]>(() => {
     try {
-      return GENERATORS[deferredGen].build(deferredShape, { seed: deferredSeed, assets: { source, version } });
+      return GENERATORS[deferredGen].build(deferredShape, { seed: deferredSeed, assets: { source, version }, logo: !!logo });
     } catch (err) {
       console.error('Generator failed', err);
       return [];
     }
-  }, [deferredGen, deferredShape, deferredSeed, source, version]);
+  }, [deferredGen, deferredShape, deferredSeed, source, version, logo]);
 
   useEffect(() => {
     const owned = deferredGen !== 'imported';
@@ -81,6 +92,29 @@ export function SceneContents() {
     [items, colors, colorVals, pattern, deferredSeed, localBounds, material, fuzz],
   );
   useEffect(() => () => painted.clones.forEach((g) => g.dispose()), [painted]);
+
+  // Make room for the logo: generated forms leave its keep-out (see src/logo/keepout.ts).
+  const cameraPose = useDoc((d) => d.camera);
+  const view = useDoc((d) => d.view);
+  const cleared = useMemo(() => {
+    const placed = items.map((it, i) => ({ ...it, geometry: painted.geometries[i] ?? it.geometry }));
+    if (!logo) return { items: placed, clones: [], lift: 0 };
+    try {
+      const ko = makeKeepOut(logo, placeLogo({ camera: cameraPose, view, logo: logoVals }), logoDepth(logoVals), num(logoVals, 'clearance', 0.5));
+      const toWorld = new Matrix4().compose(
+        new Vector3(0, num(composition, 'lift', 0), 0),
+        new Quaternion().setFromEuler(new Euler(num(composition, 'rotX') * DEG, num(composition, 'rotY') * DEG, num(composition, 'rotZ') * DEG)),
+        new Vector3().setScalar(num(composition, 'scale', 1)),
+      );
+      return clearForLogo(placed, ko, toWorld);
+    } catch (err) {
+      console.error('Logo keep-out failed', err);
+      return { items: placed, clones: [], lift: 0 };
+    }
+  }, [items, painted, logo, cameraPose, view, logoVals, composition]);
+  useEffect(() => () => cleared.clones.forEach((g) => g.dispose()), [cleared]);
+  const setLogoLift = useSceneInfo((s) => s.setLogoLift);
+  useLayoutEffect(() => setLogoLift(cleared.lift), [cleared, setLogoLift]);
 
   const special = useMemo(() => {
     const map = new Map<number, Material>();
@@ -212,7 +246,7 @@ export function SceneContents() {
     });
     if (!box.isEmpty()) setBounds(box);
     invalidate();
-  }, [items, composition, setBounds, invalidate]);
+  }, [cleared, composition, setBounds, invalidate]);
 
   return (
     <group
@@ -223,8 +257,8 @@ export function SceneContents() {
       position={[0, num(composition, 'lift', 0), 0]}
     >
       <group ref={drift} name="Drift">
-      {items.map((it, i) => {
-        const geometry = painted.geometries[i] ?? it.geometry;
+      {cleared.items.map((it, i) => {
+        const geometry = it.geometry;
         const transform = { position: it.position ?? [0, 0, 0], rotation: it.rotation ?? [0, 0, 0], scale: it.scale ?? 1 } as const;
         if (it.role === 'water')
           return (

@@ -17,6 +17,7 @@ import { useDoc } from '../state/store';
 import { bool, num, str } from '../state/params';
 import { GradeEffect, TONE_INDEX } from './effects/GradeEffect';
 import { GrainEffect } from './effects/GrainEffect';
+import { BrandFaceEffect } from './effects/BrandFaceEffect';
 import { bridge } from './bridge';
 
 export function Effects() {
@@ -45,13 +46,15 @@ export function Effects() {
   const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
   const gradeFx = useMemo(() => new GradeEffect(), []);
   const grain = useMemo(() => new GrainEffect(), []);
+  const brandFace = useMemo(() => new BrandFaceEffect(() => ({ scene: bridge.scene, camera: bridge.camera })), []);
+  const logoOn = useDoc((d) => bool(d.logo, 'enabled'));
   const exportScale = useRef(1);
 
   useEffect(
     () => () => {
-      [bloom, diffusion, dof, fringe, vignette, gradeFx, grain].forEach((e) => e.dispose());
+      [bloom, diffusion, dof, fringe, vignette, gradeFx, grain, brandFace].forEach((e) => e.dispose());
     },
-    [bloom, diffusion, dof, fringe, vignette, gradeFx, grain],
+    [bloom, diffusion, dof, fringe, vignette, gradeFx, grain, brandFace],
   );
 
   useEffect(() => {
@@ -123,6 +126,8 @@ export function Effects() {
       {showBloom ? <primitive object={bloom} /> : null}
       {showDiffusion ? <primitive object={diffusion} /> : null}
       <primitive object={gradeFx} />
+      {/* After the grade, so the logo's face keeps its exact file colors. */}
+      {logoOn ? <primitive object={brandFace} /> : null}
       {showFringe ? <primitive object={fringe} /> : null}
       {showVignette ? <primitive object={vignette} /> : null}
       {showGrain ? <primitive object={grain} /> : null}

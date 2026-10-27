@@ -25,12 +25,16 @@ export type GenItem = {
   castShadow?: boolean;
   /** Ground and water: excluded from Float so the landscape stays put. */
   still?: boolean;
+  /** Solid pieces that must keep their shape: a logo moves them aside rather than denting them. */
+  rigid?: boolean;
   name?: string;
 };
 
 export type GenContext = {
   seed: number;
   assets: Pick<ImportedAssets, 'source' | 'version'>;
+  /** A logo takes the center of the frame: generators drop their own centerpiece. */
+  logo?: boolean;
 };
 
 export type GeneratorDef = {

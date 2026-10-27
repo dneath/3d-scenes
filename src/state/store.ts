@@ -157,7 +157,9 @@ export const useStore = create<State & Actions>((set, get) => ({
   toggleLock: (key) => set((s) => ({ locks: { ...s.locks, [key]: !s.locks[key] } })),
 
   applyLook: (id) => {
-    const next = lookDoc(id);
+    // Your logo is yours, not the look's: it carries over to whichever look you start from.
+    const { logo, logoFile } = get().doc;
+    const next = { ...lookDoc(id), logo, logoFile };
     get().edit(() => next);
     set((s) => ({ cameraRequest: s.cameraRequest + 1, captureRequest: { id: captureId++, label: 'Look' }, activeLook: id }));
   },

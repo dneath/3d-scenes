@@ -11,6 +11,8 @@ type Bridge = {
   camera: PerspectiveCamera | OrthographicCamera | null;
   composer: EffectComposer | null;
   content: Group | null;
+  /** The logo group, when a logo is on. */
+  logo: Group | null;
   stage: Group | null;
   envTexture: Texture | null;
   invalidate: () => void;
@@ -32,6 +34,7 @@ export const bridge: Bridge = {
   camera: null,
   composer: null,
   content: null,
+  logo: null,
   stage: null,
   envTexture: null,
   invalidate: () => {},
@@ -46,11 +49,20 @@ export function isPerspective(c: Camera | null): c is PerspectiveCamera {
   return !!c && (c as PerspectiveCamera).isPerspectiveCamera === true;
 }
 
-type SceneInfo = { bounds: Box3; version: number; setBounds: (b: Box3) => void };
+type SceneInfo = {
+  bounds: Box3;
+  version: number;
+  setBounds: (b: Box3) => void;
+  /** How far the logo sits in front of the camera target so the forms under it stay behind it. */
+  logoLift: number;
+  setLogoLift: (lift: number) => void;
+};
 
 /** World-space bounds of the generated content, for stage placement, particles and framing. */
 export const useSceneInfo = create<SceneInfo>((set) => ({
   bounds: new Box3().setFromCenterAndSize(new Vector3(0, 0, 0), new Vector3(8, 4, 4)),
   version: 0,
   setBounds: (bounds) => set((s) => ({ bounds, version: s.version + 1 })),
+  logoLift: 0,
+  setLogoLift: (logoLift) => set({ logoLift }),
 }));

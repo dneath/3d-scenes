@@ -12,6 +12,7 @@ import {
   FUZZ,
   GRADE,
   LIGHTING,
+  LOGO,
   MATERIAL,
   MOTION,
   PATTERN,
@@ -34,7 +35,8 @@ export type SectionKey =
   | 'grade'
   | 'view'
   | 'fuzz'
-  | 'motion';
+  | 'motion'
+  | 'logo';
 
 export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   composition: COMPOSITION,
@@ -49,7 +51,12 @@ export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   view: VIEW,
   fuzz: FUZZ,
   motion: MOTION,
+  logo: LOGO,
 };
+
+/** The logo file travels with the document, so saved looks and look files keep it. */
+export type LogoFile = { name: string; text: string };
+export const MAX_LOGO_BYTES = 400_000;
 
 export type Doc = {
   version: 1;
@@ -59,6 +66,8 @@ export type Doc = {
   colors: string[];
   stops: GradientStop[];
   camera: CameraPose;
+  /** Your logo's SVG; null uses the sample mark. */
+  logoFile: LogoFile | null;
 } & Record<SectionKey, Values>;
 
 export const DEFAULT_CAMERA: CameraPose = { position: [0, 1.2, 15.5], target: [0, 0, 0] };
@@ -82,6 +91,7 @@ export function defaultDoc(): Doc {
       { color: '#c5d8e5', pos: 1 },
     ],
     camera: DEFAULT_CAMERA,
+    logoFile: null,
     ...sections,
   };
 }
@@ -113,6 +123,15 @@ export function mergeDoc(base: Doc, patch: DeepPartialDoc | null | undefined): D
       target: patch.camera.target.slice(0, 3) as Vec3,
       ...(typeof patch.camera.height === 'number' && Number.isFinite(patch.camera.height) && patch.camera.height > 0 ? { height: patch.camera.height } : {}),
     };
+  if (patch.logoFile === null) out.logoFile = null;
+  else if (
+    patch.logoFile &&
+    typeof patch.logoFile.name === 'string' &&
+    typeof patch.logoFile.text === 'string' &&
+    patch.logoFile.text.length <= MAX_LOGO_BYTES &&
+    /<svg[\s>]/i.test(patch.logoFile.text)
+  )
+    out.logoFile = { name: patch.logoFile.name.slice(0, 120), text: patch.logoFile.text };
   for (const k of Object.keys(SECTION_DEFS) as SectionKey[]) {
     const p = patch[k];
     if (p && typeof p === 'object') out[k] = { ...base[k], ...clean(base[k], p) };

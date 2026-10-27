@@ -273,6 +273,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   };
 
   root.add(cloneMeshes(content, 'Composition'));
+  if (bridge.logo) root.add(cloneMeshes(bridge.logo, 'Logo'));
 
   if (opts.stage && stage) {
     stage.traverse((o) => {

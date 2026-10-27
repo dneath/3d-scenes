@@ -1,6 +1,6 @@
 // Parameter definitions for every styling section (the shape sections live
 // beside their generators in src/generators).
-import { color, range, select, toggle, type ParamDef } from './params';
+import { color, range, select, toggle, type ParamDef, type Values } from './params';
 
 const deg = { unit: '°', step: 1, digits: 0 } as const;
 
@@ -370,6 +370,73 @@ export const VIEW: ParamDef[] = [
     'balanced',
     { display: 'segmented', rand: false, hint: 'Preview sharpness. Exports always render at full quality.' },
   ),
+];
+
+const logoOn = (v: Values) => v.enabled === true;
+
+/**
+ * Your logo as the scene's central element. Nothing here is ever shuffled:
+ * the logo's place, size, outline and face color are the one thing a seed
+ * cannot change.
+ */
+export const LOGO: ParamDef[] = [
+  toggle('enabled', 'Show logo', false, { rand: false, hint: 'Places your logo at the center of the scene. Generated forms make room for it on every seed.' }),
+  range('size', 'Size', 0.08, 0.5, 0.22, {
+    step: 0.01,
+    rand: false,
+    when: logoOn,
+    hint: 'The logo’s longest side as a share of the frame’s short side. It stays the same on every seed and every aspect.',
+  }),
+  select(
+    'treatment',
+    'Treatment',
+    [
+      ['flat', 'Flat'],
+      ['extruded', 'Extruded'],
+      ['light', 'Light'],
+      ['glass', 'Glass'],
+    ],
+    'flat',
+    {
+      display: 'segmented',
+      rand: false,
+      when: logoOn,
+      hint: 'Flat keeps the face in its exact colors with shallow sides. Extruded adds depth and glossy sides. Light makes it glow. Glass turns the sides to glass. The front face always keeps its exact color.',
+    },
+  ),
+  range('depth', 'Depth', 0.02, 0.6, 0.18, { step: 0.01, rand: false, when: (v) => logoOn(v) && v.treatment !== 'flat' }),
+  range('bevel', 'Bevel', 0, 1, 0.35, {
+    step: 0.01,
+    rand: false,
+    when: (v) => logoOn(v) && (v.treatment === 'extruded' || v.treatment === 'glass'),
+    hint: 'Rounds the side edges inward. The outline itself never grows, and thin strokes limit how far it can go.',
+  }),
+  range('glow', 'Glow', 0.5, 8, 3, { step: 0.01, rand: false, when: (v) => logoOn(v) && v.treatment === 'light' }),
+  range('angle', 'Turn', -35, 35, 0, {
+    ...deg,
+    bipolar: true,
+    rand: false,
+    when: (v) => logoOn(v) && v.treatment !== 'flat',
+    hint: 'Turns the logo a little away from the camera so its depth shows.',
+  }),
+  select(
+    'colorFrom',
+    'Face color',
+    [
+      ['brand', 'From the file'],
+      ['palette', 'Palette'],
+      ['custom', 'Custom'],
+    ],
+    'brand',
+    { rand: false, when: logoOn },
+  ),
+  color('color', 'Custom color', '#ffffff', { when: (v) => logoOn(v) && v.colorFrom === 'custom' }),
+  range('clearance', 'Clear space', 0, 1.5, 0.5, {
+    step: 0.01,
+    rand: false,
+    when: logoOn,
+    hint: 'Room kept around the logo, as a share of its height. Forms that would pass in front of it dip behind it instead.',
+  }),
 ];
 
 /** Looping motion. Every movement completes a whole number of cycles per loop, so the loop has no seam. */
