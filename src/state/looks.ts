@@ -279,7 +279,7 @@ export const LOOKS: Look[] = [
       lighting: { env: 'softbox', envIntensity: 1, keyIntensity: 2.6, keyAzimuth: -55, keyElevation: 55, shadows: true, shadowSoftness: 0.7, rimIntensity: 1, fillIntensity: 0.65, fillColor: '#fff1e4' },
       background: { type: 'solid', color: '#f3e9e0' },
       effects: { tone: 'neutral', bloom: 0.05, diffusion: 0.1, grain: 0.08, vignette: 0.05 },
-      camera: { position: [30, 24.5, 30], target: [0, 0, 0] },
+      camera: { position: [30, 24.5, 30], target: [0, 0, 0], height: 9 },
     },
   },
   {

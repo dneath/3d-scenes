@@ -14,15 +14,21 @@ import { toast } from './toast';
 
 const THUMB_W = 240;
 
+function nameFor(generator: keyof typeof GENERATORS, seed: number, activeLook: string | null) {
+  const base = LOOKS.find((l) => l.id === activeLook)?.name ?? GENERATORS[generator].name;
+  return `${base} ${String(seed).padStart(6, '0')}`;
+}
+
 function suggestedName() {
   const { doc, activeLook } = useStore.getState();
-  const base = LOOKS.find((l) => l.id === activeLook)?.name ?? GENERATORS[doc.generator].name;
-  return `${base} ${String(doc.seed).padStart(6, '0')}`;
+  return nameFor(doc.generator, doc.seed, activeLook);
 }
 
 export function MyLooks() {
   const looks = useLibrary((s) => s.looks);
   const [name, setName] = useState('');
+  // Follows the scene, so the suggestion always names what you'd save.
+  const placeholder = useStore((s) => nameFor(s.doc.generator, s.doc.seed, s.activeLook));
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -52,7 +58,7 @@ export function MyLooks() {
           <Input
             aria-label="Name for the saved look"
             className="h-8 min-w-0 flex-1"
-            placeholder={suggestedName()}
+            placeholder={placeholder}
             value={name}
             maxLength={80}
             onChange={(e) => setName(e.target.value)}

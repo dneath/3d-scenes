@@ -102,24 +102,36 @@ function SeedScale({ seed }: { seed: number }) {
   );
 }
 
+// Small renders of each starting look (scripts/render-look-previews.cjs), inlined so the single-file build carries them.
+const PREVIEWS = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../assets/looks/*.webp', { eager: true, query: '?inline', import: 'default' })).map(([path, url]) => [
+    path.split('/').pop()!.replace('.webp', ''),
+    url,
+  ]),
+);
+
 function Looks() {
   const applyLook = useStore((s) => s.applyLook);
   const active = useStore((s) => s.activeLook);
   return (
-    <Section title="Starting looks" description="Each one is tuned after a Microsoft Design wallpaper. Pick one, then change anything.">
+    <Section title="Starting looks" description="Tuned scenes to start from. Pick one, then change anything.">
       <Row>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
           {LOOKS.map((l) => (
             <li key={l.id}>
-              <button type="button" className={cn(choiceClass, 'py-1.5')} aria-pressed={active === l.id} onClick={() => applyLook(l.id)}>
-                <span className="flex shrink-0 overflow-hidden rounded-sm" aria-hidden="true">
-                  {(l.doc.colors ?? []).slice(0, 5).map((c, i) => (
-                    <span key={i} className="block h-6 w-[7px]" style={{ background: c }} />
-                  ))}
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-xs-plus font-medium text-[color:var(--foreground)]">{l.name}</span>
-                </span>
+              <button type="button" className={cn(choiceClass, 'py-1')} aria-pressed={active === l.id} onClick={() => applyLook(l.id)}>
+                {PREVIEWS[l.id] ? (
+                  <img
+                    src={PREVIEWS[l.id]}
+                    alt=""
+                    width={64}
+                    height={36}
+                    className="block h-9 w-16 shrink-0 rounded-[3px] bg-[color:color-mix(in_oklab,var(--foreground)_8%,transparent)] object-cover ring-1 ring-[color:color-mix(in_oklab,var(--foreground)_10%,transparent)]"
+                  />
+                ) : (
+                  <span className="block h-9 w-16 shrink-0 rounded-[3px] bg-[color:color-mix(in_oklab,var(--foreground)_8%,transparent)]" aria-hidden="true" />
+                )}
+                <span className="truncate text-xs-plus font-medium text-[color:var(--foreground)]">{l.name}</span>
               </button>
             </li>
           ))}
