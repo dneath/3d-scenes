@@ -37,23 +37,33 @@ import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 
 const BAKE_VERTEX = /* glsl */ `
 attribute vec3 color;
+attribute float edge;
 varying vec2 vUv;
 varying vec3 vColor;
+varying float vEdge;
 uniform float uVertexColors;
 uniform vec2 uOffset;
 void main() {
   vUv = uv;
   vColor = uVertexColors > 0.5 ? color : vec3(1.0);
+  vEdge = edge;
   gl_Position = vec4(uv * 2.0 - 1.0 + uOffset, 0.0, 1.0);
 }`;
 
 const BAKE_FRAGMENT = /* glsl */ `
 ${PATTERN_UNIFORMS_GLSL}
 uniform vec3 uBase;
-uniform float uChannel; // 0 color+alpha, 1 roughness, 2 emissive
+uniform float uChannel; // 0 color+alpha, 1 roughness, 2 emissive, 3 normal
 uniform float uRoughness;
+uniform float uGlow;
+uniform float uEdge;
+uniform vec3 uEdgeColor;
+uniform float uEmissiveScale;
+uniform float uBump;
+uniform float uTexel;
 varying vec2 vUv;
 varying vec3 vColor;
+varying float vEdge;
 ${PATTERN_FN_GLSL}
 vec3 toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -67,12 +77,24 @@ void main() {
   } else if (uChannel < 1.5) {
     float r = clamp(uRoughness + sfGloss * m, 0.02, 1.0);
     gl_FragColor = vec4(1.0, r, 0.0, 1.0);
+  } else if (uChannel < 2.5) {
+    // Pattern glow plus edge light (its view-dependent part averaged), scaled into the texture's range.
+    vec3 e = sfInk * m * uGlow + uEdgeColor * uEdge * smoothstep(0.3, 1.0, vEdge);
+    gl_FragColor = vec4(toSRGB(min(e / uEmissiveScale, vec3(1.0))), 1.0);
   } else {
-    gl_FragColor = vec4(toSRGB(sfInk * m), 1.0);
+    // Relief as a tangent-space normal map: the slope of the softened pattern, as the live shader embosses it.
+    vec2 d = vec2(uTexel, 0.0);
+    float hx = sfPattern(vUv + d.xy, 0.12) - sfPattern(vUv - d.xy, 0.12);
+    float hy = sfPattern(vUv + d.yx, 0.12) - sfPattern(vUv - d.yx, 0.12);
+    vec2 slope = vec2(hx, hy) / (2.0 * uTexel) * uBump;
+    vec3 n = normalize(vec3(-slope, 1.0));
+    gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
   }
 }`;
 
-function bakeChannel(geometry: BufferGeometry, mat: SurfaceMaterial, channel: 0 | 1 | 2, size: number): CanvasTexture {
+type BakeExtras = { glow?: number; edge?: number; edgeColor?: Color; emissiveScale?: number; bump?: number };
+
+function bakeChannel(geometry: BufferGeometry, mat: SurfaceMaterial, channel: 0 | 1 | 2 | 3, size: number, extras: BakeExtras = {}): CanvasTexture {
   const gl = bridge.gl!;
   const shader = new ShaderMaterial({
     vertexShader: BAKE_VERTEX,
@@ -84,6 +106,12 @@ function bakeChannel(geometry: BufferGeometry, mat: SurfaceMaterial, channel: 0 
       uChannel: { value: channel },
       uRoughness: { value: mat.roughness },
       uOffset: { value: new Vector2() },
+      uGlow: { value: extras.glow ?? 0 },
+      uEdge: { value: extras.edge ?? 0 },
+      uEdgeColor: { value: extras.edgeColor ?? new Color(1, 1, 1) },
+      uEmissiveScale: { value: extras.emissiveScale ?? 1 },
+      uBump: { value: extras.bump ?? 0 },
+      uTexel: { value: 1 / size },
     },
     side: DoubleSide,
     blending: NoBlending,
@@ -134,7 +162,7 @@ function bakeChannel(geometry: BufferGeometry, mat: SurfaceMaterial, channel: 0 
   }
   ctx.putImageData(img, 0, 0);
   const tex = new CanvasTexture(canvas);
-  if (channel !== 1) tex.colorSpace = SRGBColorSpace;
+  if (channel === 0 || channel === 2) tex.colorSpace = SRGBColorSpace;
   return tex;
 }
 
@@ -168,33 +196,46 @@ function exportMaterial(src: Material, geometry: BufferGeometry, opts: ExportOpt
 
   const sf = surface?.userData.sf;
   const patterned = !!sf && sf.sfOn.value > 0.5 && sf.sfPatType.value > 0.5;
-  if (surface && patterned && opts.bake && geometry.getAttribute('uv')) {
-    const map = bakeChannel(geometry, surface, 0, opts.bakeSize);
-    textures.push(map);
-    m.map = map;
-    m.color = new Color(1, 1, 1);
-    m.vertexColors = false;
-    if (sf.sfCut.value > 0.5) {
-      m.alphaTest = 0.5;
-      m.transparent = false;
+  // Edge light (Folds' fine bright rims) lives in a vertex attribute; it bakes into the glow texture.
+  const edge = sf && geometry.getAttribute('edge') ? sf.sfEdgeLight.value * 0.8 : 0;
+  if (surface && sf && (patterned || edge > 0.001) && opts.bake && geometry.getAttribute('uv')) {
+    if (patterned) {
+      const map = bakeChannel(geometry, surface, 0, opts.bakeSize);
+      textures.push(map);
+      m.map = map;
+      m.color = new Color(1, 1, 1);
+      m.vertexColors = false;
+      if (sf.sfCut.value > 0.5) {
+        m.alphaTest = 0.5;
+        m.transparent = false;
+      }
+      if (Math.abs(sf.sfGloss.value) > 0.001) {
+        const rough = bakeChannel(geometry, surface, 1, opts.bakeSize);
+        textures.push(rough);
+        m.roughnessMap = rough;
+        m.roughness = 1;
+      }
+      // Relief: the embossed pattern as a normal map, so the surface catches light the same way.
+      if (sf.sfRelief.value > 0.001) {
+        const repeat = Math.max(sf.sfPatRepeat.value.x, sf.sfPatRepeat.value.y, 1);
+        const normal = bakeChannel(geometry, surface, 3, opts.bakeSize, { bump: (sf.sfRelief.value * 0.6) / repeat });
+        textures.push(normal);
+        m.normalMap = normal;
+      }
+      // The base gradient now lives in the texture; drop COLOR_0 so DCC apps don't multiply it twice.
+      if (geometry.getAttribute('color')) {
+        geo = geometry.clone();
+        geo.deleteAttribute('color');
+      }
     }
-    if (Math.abs(sf.sfGloss.value) > 0.001) {
-      const rough = bakeChannel(geometry, surface, 1, opts.bakeSize);
-      textures.push(rough);
-      m.roughnessMap = rough;
-      m.roughness = 1;
-    }
-    if (sf.sfGlow.value > 0.001) {
-      const glow = bakeChannel(geometry, surface, 2, opts.bakeSize);
-      textures.push(glow);
-      m.emissiveMap = glow;
+    const glow = patterned ? sf.sfGlow.value : 0;
+    if (glow > 0.001 || edge > 0.001) {
+      const scale = Math.max(glow, edge);
+      const map = bakeChannel(geometry, surface, 2, opts.bakeSize, { glow, edge, edgeColor: sf.sfEdgeColor.value, emissiveScale: scale });
+      textures.push(map);
+      m.emissiveMap = map;
       m.emissive = new Color(1, 1, 1);
-      m.emissiveIntensity = sf.sfGlow.value;
-    }
-    // The base gradient now lives in the texture; drop COLOR_0 so DCC apps don't multiply it twice.
-    if (geometry.getAttribute('color')) {
-      geo = geometry.clone();
-      geo.deleteAttribute('color');
+      m.emissiveIntensity = scale;
     }
   }
   if (m.emissiveIntensity <= 0) m.emissive = new Color(0, 0, 0);

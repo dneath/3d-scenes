@@ -5,3 +5,4 @@ dist-artifact
 *.log
 research_notes/
 reports/
+embed-dist

@@ -3,15 +3,15 @@
 // - Blender kit: the animated GLB, the studio light as an HDR, and a script
 //   that rebuilds the scene in Blender (frame rate, loop range, camera,
 //   world, color management) and makes every curve repeat.
-// - Web embed: the animated GLB, the HDR, the <seedbed-scene> element, a
-//   demo page, a double-click preview and a README with copy-paste snippets.
+// - Web embed: the <seedbed-scene> element (Seedbed's own renderer, built by
+//   `npm run build:player`), the scene as scene.json, a poster frame, a demo
+//   page, a double-click preview and a README with copy-paste snippets.
 import { zipSync, strToU8 } from 'fflate';
 import type { Doc } from '../state/doc';
 import { aspectRatio } from '../state/doc';
 import { bool, num, str } from '../state/params';
 import { exportGLTF, type ExportOptions } from './exporters';
 import { environmentHDR } from './envExport';
-import embedSource from '../embed/seedbed-scene.js?raw';
 
 export type Kit = { blob: Blob; notes: string[] };
 
@@ -241,67 +241,50 @@ export async function blenderKit(doc: Doc, opts: ExportOptions, base: string, fp
   return { blob: new Blob([zipSync(files, { level: 6 }) as BlobPart], { type: 'application/zip' }), notes };
 }
 
-export type WebOptions = { parallax: number; backdrop: boolean; shadows: boolean };
+export type WebOptions = { parallax: number; backdrop: boolean };
 
-function elementTag(doc: Doc, web: WebOptions, src: string, env: string | null) {
-  const attrs: [string, string | null][] = [
-    ['src', src],
-    ['environment', env],
-    ['env-intensity', String(num(doc.lighting, 'envIntensity', 1))],
-    ['tone', str(doc.effects, 'tone', 'neutral')],
-    ['exposure', String(num(doc.effects, 'exposure', 0))],
-    ['target', doc.camera.target.map((v) => +v.toFixed(4)).join(' ')],
-    ['parallax', String(web.parallax)],
-    ['backdrop', web.backdrop ? backdropCSS(doc) || null : null],
-  ];
-  const parts = attrs.filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}="${String(v).replace(/"/g, '&quot;')}"`);
-  if (web.shadows) parts.push('shadows');
-  return `<seedbed-scene\n  ${parts.join('\n  ')}\n></seedbed-scene>`;
-}
-
-const IMPORT_MAP = `<script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
-    }
-  }
-</script>`;
-
-function page(title: string, tag: string, script: string) {
+function page(title: string, aspect: number, body: string) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-${IMPORT_MAP}
 <style>
-  html, body { margin: 0; height: 100%; background: #000; }
-  seedbed-scene { display: block; width: 100vw; height: 100vh; }
+  html, body { margin: 0; min-height: 100%; background: #000; }
+  body { display: grid; place-items: center; min-height: 100vh; }
+  /* The scene's own frame shape, as large as the window allows. */
+  seedbed-scene { width: min(100vw, calc(100vh * ${aspect.toFixed(4)})); }
 </style>
 </head>
 <body>
-${tag}
-${script}
+${body}
 </body>
 </html>
 `;
 }
 
-function webReadme(o: { name: string; tag: string; aspect: string; notes: string[] }) {
+function elementTag(web: WebOptions, poster: string, inline?: string) {
+  const attrs = [inline ? null : 'src="scene.json"', `poster="${poster}"`, `parallax="${web.parallax}"`].filter(Boolean).join(' ');
+  return inline ? `<seedbed-scene ${attrs}>\n<script type="application/json">${inline}</script>\n</seedbed-scene>` : `<seedbed-scene ${attrs}></seedbed-scene>`;
+}
+
+function webReadme(o: { name: string; tag: string; aspect: string; sizeKB: number; notes: string[] }) {
   return `# ${o.name}: a Seedbed web embed
 
-A live, looping 3D scene for any website. The camera eases a few degrees
-toward the pointer. Everything is in this folder:
+The scene exactly as you made it, live on any website. \`<seedbed-scene>\` runs
+Seedbed's own renderer (the same materials, light, backdrop, glow, depth of
+field, grade, grain and logo) and rebuilds the scene from \`scene.json\`, so the
+page shows what the editor showed. The loop plays seamlessly and the camera
+eases a few degrees toward the pointer.
 
 | File | What it is |
 | --- | --- |
-| \`scene.glb\` | Geometry, PBR materials, camera, lights and the motion loop |
-| \`studio.hdr\` | The studio light, for reflections |
-| \`seedbed-scene.js\` | The \`<seedbed-scene>\` element (needs three.js 0.180+) |
+| \`seedbed-scene.js\` | The \`<seedbed-scene>\` element: one self-contained module, no dependencies (${o.sizeKB} KB, about a quarter of that gzipped) |
+| \`scene.json\` | The scene: every setting, your logo and any imported file |
+| \`poster.*\` | The first frame, shown until the scene is ready |
 | \`index.html\` | Demo page; serve the folder to view it |
-| \`preview.html\` | Same scene with the files inlined; opens with a double-click |
+| \`preview.html\` | Same page with everything inlined; opens with a double-click |
 
 ## Try it
 
@@ -309,20 +292,20 @@ Double-click \`preview.html\`, or serve the folder (\`npx serve .\`) and open \`
 
 ## Plain HTML
 
-Copy \`scene.glb\`, \`studio.hdr\` and \`seedbed-scene.js\` next to your page, add the
-import map from \`index.html\` (skip it if your bundler provides \`three\`), then:
+Copy \`seedbed-scene.js\`, \`scene.json\` and the poster next to your page, then:
 
 \`\`\`html
 <script type="module" src="./seedbed-scene.js"></script>
 ${o.tag}
 \`\`\`
 
-Give the element a size in CSS; it fills whatever box you give it. The scene was framed at ${o.aspect}.
+The element is as wide as its container and keeps the scene's ${o.aspect} frame. Give it
+a width, or a width and a height, in CSS; another shape shows more or less of the scene
+around the same center, as resizing the frame does in Seedbed.
 
 ## React / Next.js / Vite
 
-\`npm i three\`, copy \`seedbed-scene.js\` into your source, and put \`scene.glb\` and
-\`studio.hdr\` in \`public/\`:
+Put \`seedbed-scene.js\` in your source and \`scene.json\` and the poster in \`public/\`:
 
 \`\`\`jsx
 import { useEffect } from 'react';
@@ -333,12 +316,12 @@ export function Hero() {
   }, []);
   return (
 ${o.tag
-  .replace('src="scene.glb"', 'src="/scene.glb"')
-  .replace('environment="studio.hdr"', 'environment="/studio.hdr"')
+  .replace('src="scene.json"', 'src="/scene.json"')
+  .replace(/poster="([^"]+)"/, 'poster="/$1"')
   .split('\n')
   .map((l) => `    ${l}`)
   .join('\n')
-  .replace('></seedbed-scene>', ' style={{ display: "block", width: "100%", height: "70vh" }}\n    ></seedbed-scene>')}
+  .replace('></seedbed-scene>', ' style={{ display: "block", width: "100%" }}\n    ></seedbed-scene>')}
   );
 }
 \`\`\`
@@ -347,47 +330,74 @@ ${o.tag
 
 | Attribute | Default | |
 | --- | --- | --- |
-| \`src\` | | GLB to play |
-| \`environment\` | | Equirectangular .hdr for light and reflections |
-| \`env-intensity\` | 1 | Environment strength |
-| \`tone\` | neutral | neutral, agx, aces, reinhard, cineon, linear |
-| \`exposure\` | 0 | Stops |
-| \`target\` | 15 units ahead | "x y z" the camera looks at |
+| \`src\` | scene.json | Scene to load (or put the JSON in a \`<script type="application/json">\` inside the element) |
+| \`poster\` | none | Image shown until the first frame is ready |
 | \`parallax\` | 0.5 | 0–1; how far the camera follows the pointer, 0 turns it off |
 | \`follow\` | window | \`element\` measures the pointer against the element instead |
-| \`backdrop\` | none | Any CSS background; leave it out for a transparent canvas |
-| \`shadows\` | off | Soft shadows from the key light |
 | \`paused\` | off | Holds the loop on its first frame |
 
-The element respects \`prefers-reduced-motion\` (no loop, no pointer follow), pauses
-while off screen, and fires a \`load\` event when the scene is ready.
-${o.notes.length ? `\n## Notes\n\n${o.notes.map((n) => `- ${n}`).join('\n')}\n` : ''}
-Glow, diffusion, grain, the grade, fuzz and dust are Seedbed-only effects and are not in the embed.
-`;
+The element respects \`prefers-reduced-motion\` (holds still, no pointer follow), pauses
+while off screen or in a background tab, and fires a \`load\` event once the first frame
+is drawn. Its renderer state is shared, so use one per page.
+
+It reads as an image to screen readers, labeled "Animated 3D scene". Give it an
+\`aria-label\` that says what it shows, or \`aria-hidden="true"\` if it's decoration.
+${o.notes.length ? `\n## Notes\n\n${o.notes.map((n) => `- ${n}`).join('\n')}\n` : ''}`;
 }
 
-function base64(bytes: Uint8Array) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+/** The scene's first frame, at the frame's shape: JPEG over a backdrop, PNG when the scene is transparent. */
+async function posterImage(doc: Doc, transparent: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+  const { renderImage } = await import('./renderImage');
+  const { applyMotion, holdMotion } = await import('./motion');
+  const aspect = aspectRatio(str(doc.view, 'aspect', '16:9'));
+  const w = aspect >= 1 ? 1600 : Math.round((1600 * aspect) / 2) * 2;
+  const h = aspect >= 1 ? Math.round(1600 / aspect / 2) * 2 : 1600;
+  holdMotion(true);
+  applyMotion(0);
+  try {
+    const png = await renderImage(w, h, { transparent });
+    if (transparent) return { name: 'poster.png', bytes: new Uint8Array(await png.arrayBuffer()) };
+    const bmp = await createImageBitmap(png);
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    c.getContext('2d')?.drawImage(bmp, 0, 0);
+    const jpeg = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.88));
+    return { name: 'poster.jpg', bytes: new Uint8Array(await (jpeg ?? png).arrayBuffer()) };
+  } finally {
+    holdMotion(false);
+  }
 }
 
-export async function webEmbed(doc: Doc, opts: ExportOptions, web: WebOptions, base: string): Promise<Kit> {
-  const { data, notes } = await exportGLTF(opts, true);
-  const glb = new Uint8Array(data as ArrayBuffer);
-  const hdr = environmentHDR(1024, num(doc.lighting, 'envRotation', 0));
+export async function webEmbed(doc: Doc, web: WebOptions, base: string): Promise<Kit> {
+  const notes: string[] = [];
+  const [{ default: player }, { writeSceneFile }, { useAssets }] = await Promise.all([
+    import('../../embed-dist/seedbed-scene.js?raw'),
+    import('../embed/sceneFile'),
+    import('../state/assets'),
+  ]);
+  const transparent = !web.backdrop || str(doc.background, 'type', 'solid') === 'transparent';
+  const sceneDoc: Doc = transparent ? { ...doc, background: { ...doc.background, type: 'transparent' } } : doc;
+  // The preview's width in pixels: the embed sizes grain and blur against it, as PNG exports do.
+  const { bridge } = await import('./bridge');
+  const frameWidth = bridge.gl ? bridge.gl.domElement.width : undefined;
+  const scene = JSON.stringify(writeSceneFile(sceneDoc, useAssets.getState(), frameWidth));
+  const poster = await posterImage(doc, transparent);
+  const aspect = aspectRatio(str(doc.view, 'aspect', '16:9'));
+  const tag = elementTag(web, poster.name);
   const moduleTag = '<script type="module" src="./seedbed-scene.js"></script>';
-  const tag = elementTag(doc, web, 'scene.glb', hdr ? 'studio.hdr' : null);
-  // The preview inlines the files as data URLs and the element as a module, so it opens from disk.
-  const previewTag = elementTag(doc, web, `data:model/gltf-binary;base64,${base64(glb)}`, hdr ? `data:image/vnd.radiance;base64,${base64(hdr)}` : null);
-  const files: Record<string, Uint8Array> = {
-    'scene.glb': glb,
-    'seedbed-scene.js': strToU8(embedSource),
-    'index.html': strToU8(page(base, tag, moduleTag)),
-    'preview.html': strToU8(page(base, previewTag, `<script type="module">\n${embedSource.replace(/<\/script/gi, '<\\/script')}\n</script>`)),
-    'README.md': strToU8(webReadme({ name: base, tag, aspect: str(doc.view, 'aspect', '16:9'), notes })),
-  };
-  if (hdr) files['studio.hdr'] = hdr;
+  // The preview inlines the scene and the element, so it opens straight from disk.
+  const previewTag = elementTag(web, poster.name, scene.replace(/</g, '\\u003c'));
+  const inlineModule = `<script type="module">\n${player.replace(/<\/script/gi, '<\\/script')}\n</script>`;
+  if (transparent) notes.push('The backdrop is left out, so the scene sits on your page.');
   if (bool(doc.motion, 'enabled') === false) notes.push('Motion is off, so the embed holds still apart from the pointer follow.');
+  const files: Record<string, Uint8Array> = {
+    'seedbed-scene.js': strToU8(player),
+    'scene.json': strToU8(scene),
+    [poster.name]: poster.bytes,
+    'index.html': strToU8(page(base, aspect, `${tag}\n${moduleTag}`)),
+    'preview.html': strToU8(page(base, aspect, `${previewTag}\n${inlineModule}`)),
+    'README.md': strToU8(webReadme({ name: base, tag, aspect: str(doc.view, 'aspect', '16:9'), sizeKB: Math.round(player.length / 1024), notes })),
+  };
   return { blob: new Blob([zipSync(files, { level: 6 }) as BlobPart], { type: 'application/zip' }), notes };
 }

@@ -12,8 +12,9 @@ import { useStore } from '../state/store';
 import { bool, num, str } from '../state/params';
 import type { CameraPose } from '../state/doc';
 import { bridge, isPerspective, useSceneInfo, type CameraView } from './bridge';
+import { fitOrtho, ISO_DIRECTION, poseCamera } from './cameraPose';
 
-export const ISO_DIRECTION = new Vector3(1, 0.8165, 1).normalize();
+export { ISO_DIRECTION };
 
 export function CameraRig() {
   const view = useStore((s) => s.doc.view);
@@ -65,32 +66,10 @@ function Rig() {
     useSceneInfo.getState().setLivePose(null);
   };
 
-  const fitOrtho = (cam: OrthoImpl, radius: number) => {
-    const h = cam.top - cam.bottom;
-    const w = cam.right - cam.left;
-    cam.zoom = Math.min(h, w) / (radius * 1.55);
-    cam.updateProjectionMatrix();
-  };
-
   // Apply the document's pose when a Look, undo point or saved frame asks for it, or the camera type changes.
   useLayoutEffect(() => {
-    const p = useStore.getState().doc.camera;
     const c = controls.current;
-    const target = new Vector3(...p.target);
-    if (isPerspective(camera)) {
-      camera.position.set(...p.position);
-    } else {
-      // Orthographic: keep looking down the stored direction from far enough away to avoid clipping.
-      const dir = new Vector3(...p.position).sub(target);
-      if (dir.lengthSq() < 1e-6) dir.copy(ISO_DIRECTION);
-      camera.position.copy(target).addScaledVector(dir.normalize(), 60);
-      if (p.height) {
-        camera.zoom = (camera.top - camera.bottom) / p.height;
-        camera.updateProjectionMatrix();
-      } else {
-        fitOrtho(camera, useSceneInfo.getState().bounds.getBoundingSphere(new Sphere()).radius);
-      }
-    }
+    const target = poseCamera(camera, useStore.getState().doc.camera, useSceneInfo.getState().bounds.getBoundingSphere(new Sphere()).radius);
     if (c) {
       c.target.copy(target);
       c.update();

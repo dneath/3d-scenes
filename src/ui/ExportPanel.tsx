@@ -72,7 +72,6 @@ export function ExportPanel() {
   const [kitFps, setKitFps] = useState('30');
   const [parallax, setParallax] = useState('0.5');
   const [webBackdrop, setWebBackdrop] = useState(doc.background.type !== 'transparent');
-  const [webShadows, setWebShadows] = useState(bool(doc.lighting, 'shadows'));
   const [packLooks, setPackLooks] = useState<'current' | 'all'>('current');
   const [packAspects, setPackAspects] = useState<string[]>(['16:9', '9:16']);
   const [packEdge, setPackEdge] = useState('2560');
@@ -197,6 +196,10 @@ export function ExportPanel() {
           <SelectControl name="Format" value={format} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} onValueChange={(v) => setFormat(v as ModelFormat)} />
         </Row>
         <Note>{formatNote}</Note>
+        <Note>
+          Other apps draw the geometry, materials, light and camera with their own renderer. Seedbed's lens (glow, depth of field, grade, grain), fog
+          and edge glow stay here, so for the finished look use PNG, video or the web embed.
+        </Note>
         {rich ? <Toggle label="Bake patterns" checked={bake} onChange={setBake} hint="Renders each pattern into a texture so it survives the trip into other apps." /> : null}
         {rich && bake ? (
           <Row>
@@ -299,8 +302,8 @@ export function ExportPanel() {
 
       <Section title="Web embed">
         <Note>
-          A live version of this scene for any website: the {moving ? 'looping ' : ''}scene with its camera, lights and studio reflections, plus a{' '}
-          {'<seedbed-scene>'} element and copy-paste snippets for HTML and React.
+          This {moving ? 'looping ' : ''}scene, live on any website and drawn by Seedbed's own renderer, so it looks exactly as it does here. A{' '}
+          {'<seedbed-scene>'} element, the scene file and copy-paste snippets for HTML and React.
         </Note>
         <Row>
           <SegmentedControl
@@ -315,8 +318,7 @@ export function ExportPanel() {
             onValueChange={setParallax}
           />
         </Row>
-        <Toggle label="Backdrop" checked={webBackdrop} onChange={setWebBackdrop} hint="Paints the backdrop behind the canvas in CSS. Off leaves it transparent, so the scene sits on your page." />
-        <Toggle label="Shadows" checked={webShadows} onChange={setWebShadows} hint="Soft shadows from the key light. Costs a little performance on phones." />
+        <Toggle label="Backdrop" checked={webBackdrop} onChange={setWebBackdrop} hint="Keeps the scene's backdrop. Off leaves the canvas transparent, so the scene sits on your page." />
         <Row>
           <Button
             type="button"
@@ -329,12 +331,7 @@ export function ExportPanel() {
                 toast('Building the web embed…');
                 await new Promise((r) => setTimeout(r, 30));
                 const { webEmbed } = await import('../scene/handoff');
-                const { blob, notes } = await webEmbed(
-                  doc,
-                  { camera: true, lights: true, stage: true, particles: true, bake: true, bakeSize: 1024, loop: loopFor(true) },
-                  { parallax: Number(parallax), backdrop: webBackdrop, shadows: webShadows },
-                  slug(doc),
-                );
+                const { blob, notes } = await webEmbed(doc, { parallax: Number(parallax), backdrop: webBackdrop }, slug(doc));
                 if ((await saveFile(`${slug(doc)}-web.zip`, blob)) === 'saved') report('web embed', blob, notes);
               })
             }

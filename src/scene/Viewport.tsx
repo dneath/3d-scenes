@@ -11,12 +11,8 @@ import { poseRotation, poseValues } from '../logo/place';
 import { Vector3 } from 'three';
 import { GENERATORS } from '../generators';
 import { intakeFile } from '../lib/intake';
-import { SceneContents } from './SceneContents';
-import { LogoLayer } from './LogoLayer';
-import { Lighting } from './Lighting';
-import { Atmosphere } from './Atmosphere';
-import { Effects } from './Effects';
 import { CameraRig } from './CameraRig';
+import { CANVAS_GL, onCanvasCreated, QUALITY_DPR, SceneStack } from './SceneStack';
 import { Capture } from './Capture';
 import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
 import { bridge, useLogoEdit, type CameraView } from './bridge';
@@ -24,8 +20,6 @@ import { ContactSheet } from '../ui/ContactSheet';
 import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
 import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
-
-const QUALITY_DPR: Record<string, number> = { draft: 1, balanced: 1.5, crisp: 2 };
 
 export function Viewport() {
   const view = useStore((s) => s.doc.view);
@@ -162,20 +156,13 @@ export function Viewport() {
             shadows="percentage"
             flat
             camera={{ fov: 32, position: [0, 1, 15], near: 0.1, far: 400 }}
-            gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}
-            onCreated={({ gl }) => {
-              // Shader error checks make every compile block the main thread; keep them for development only.
-              gl.debug.checkShaderErrors = import.meta.env.DEV;
-            }}
+            gl={CANVAS_GL}
+            onCreated={onCanvasCreated}
           >
             <RenderBudget baseDpr={dpr} transmission={TRANSMISSION_SCALE[str(view, 'quality', 'balanced')] ?? 0.75} watching={loop === 'always'} />
             <Capture />
             <CameraRig />
-            <Lighting />
-            <Atmosphere />
-            <SceneContents />
-            <LogoLayer />
-            <Effects />
+            <SceneStack />
           </Canvas>
           <Marks guides={guides} box={box} />
         </div>

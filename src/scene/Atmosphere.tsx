@@ -74,6 +74,8 @@ function Backdrop() {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+        // The GPU copy was allocated at the old size and can't take the new one: release it so it's rebuilt.
+        texture.dispose();
       }
       paintBackdrop(canvas, bg, stops, image, seed);
       texture.needsUpdate = true;

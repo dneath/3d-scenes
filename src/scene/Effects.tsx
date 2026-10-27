@@ -75,7 +75,8 @@ export function Effects() {
 
     dof.cocMaterial.focusDistance = num(fx, 'focus', 10);
     dof.cocMaterial.focusRange = num(fx, 'focusRange', 4);
-    dof.bokehScale = num(fx, 'bokeh', 3);
+    // Blur size is in pixels: exports scale it with their size, so a large PNG is as soft as the preview.
+    dof.bokehScale = num(fx, 'bokeh', 3) * exportScale.current;
 
     const ca = num(fx, 'chroma', 0) * 0.006;
     fringe.offset.set(ca, ca * 0.6);
@@ -106,11 +107,13 @@ export function Effects() {
   }, [fx, grade, bloom, diffusion, dof, fringe, vignette, gradeFx, grain, invalidate]);
 
   useEffect(() => {
+    // Pixel-sized effects (grain, depth-of-field blur) follow the frame's size, so any size of output looks like the preview.
     bridge.setExportScale = (scale: number) => {
       exportScale.current = scale;
       grain.set('gnSize', num(fx, 'grainSize', 1.2) * scale);
+      dof.bokehScale = num(fx, 'bokeh', 3) * scale;
     };
-  }, [fx, grain]);
+  }, [fx, grain, dof]);
 
   const showBloom = num(fx, 'bloom', 0) > 0.001;
   const showDiffusion = num(fx, 'diffusion', 0) > 0.001;

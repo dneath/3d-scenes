@@ -34,7 +34,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Output
 
-- **Web embed, phase 2.** Optional bloom and grade in the embed (an EffectComposer pass matched to the app's settings), a poster image for slow connections, scroll-linked playback, and a React wrapper package.
+- **Web embed, phase 2.** Several scenes on one page (the renderer's state is shared today), scroll-linked playback, a smaller player that leaves out generators a scene doesn't use, and a React wrapper package.
 - **Blender kit, phase 2.** Rebuild procedural patterns as shader nodes instead of baked textures; map the backdrop gradient onto a camera-facing plane; add a Cinema 4D Python setup script alongside the Blender one.
 
 - **Path-traced final render** (three-gpu-pathtracer) for print-quality stills with real caustics and soft GI.

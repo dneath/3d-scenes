@@ -5,13 +5,14 @@
   "description": "Seeded abstract 3D scene generator with materials, lighting, post effects and GLB/OBJ/STL/USDZ export.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "build:artifact": "vite build --mode artifact && node scripts/build-artifact.mjs",
+    "dev": "npm run build:player && vite",
+    "build": "npm run build:player && tsc -p tsconfig.json --noEmit && vite build",
+    "build:artifact": "npm run build:player && vite build --mode artifact && node scripts/build-artifact.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "shots": "node scripts/screenshots.mjs"
+    "shots": "node scripts/screenshots.mjs",
+    "build:player": "vite build --config vite.player.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
