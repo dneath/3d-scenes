@@ -8,7 +8,7 @@ Pick a shape generator, step through seeds or hit Shuffle until a composition la
 
 ![Bloom Fold, the default look](docs/cover.png)
 
-**Live:** [seedbed-mu.vercel.app](https://seedbed-mu.vercel.app). Vercel deploys every push to `main` (settings in `vercel.json`).
+**Live:** [formscape-3d.vercel.app](https://formscape-3d.vercel.app) (the old address, seedbed-mu.vercel.app, still works). Vercel deploys every push to `main` (settings in `vercel.json`).
 
 ## Run it
 
