@@ -1,5 +1,4 @@
-// Still images and 3D files. 3D exports rebuild the visible composition as a
-// clean scene: standard PBR materials, procedural patterns baked to UV
+// 3D files. Exports rebuild the visible composition as a clean scene: standard PBR materials, procedural patterns baked to UV
 // textures, plus the camera (and optionally lights) so Blender, Cinema 4D or
 // Maya open on the same framing.
 import {
@@ -33,52 +32,6 @@ import { bridge, isPerspective } from './bridge';
 import type { SurfaceMaterial } from './materials';
 import { bakeLoop, type GroupLink, type MeshLink } from './loopExport';
 import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
-
-// ── Still image ─────────────────────────────────────────────────────
-
-export async function renderImage(width: number, height: number, opts: { transparent?: boolean } = {}): Promise<Blob> {
-  const { gl, composer, camera, scene } = bridge;
-  if (!gl || !composer || !camera || !scene) throw new Error('The renderer is still starting. Try again in a moment.');
-  const max = gl.capabilities.maxTextureSize;
-  if (width > max || height > max) throw new Error(`This GPU can render up to ${max}px per side. Pick a smaller size.`);
-
-  const prevSize = gl.getSize(new Vector2());
-  const prevRatio = gl.getPixelRatio();
-  const persp = isPerspective(camera) ? camera : null;
-  const prevAspect = persp?.aspect ?? 1;
-  const prevBackground = scene.background;
-  const prevClear = gl.getClearAlpha();
-
-  try {
-    gl.setPixelRatio(1);
-    composer.setSize(width, height, false);
-    // Orthographic frusta are in preview pixels and the export keeps the same aspect, so only perspective needs updating.
-    if (persp) {
-      persp.aspect = width / height;
-      persp.updateProjectionMatrix();
-    }
-    bridge.setExportScale(width / Math.max(1, prevSize.x * prevRatio));
-    if (opts.transparent) {
-      scene.background = null;
-      gl.setClearAlpha(0);
-    }
-    composer.render(0);
-    const blob = await new Promise<Blob | null>((resolve) => gl.domElement.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('The image could not be encoded.');
-    return blob;
-  } finally {
-    scene.background = prevBackground;
-    gl.setClearAlpha(prevClear);
-    bridge.setExportScale(1);
-    gl.setPixelRatio(prevRatio);
-    composer.setSize(prevSize.x, prevSize.y, false);
-    if (persp) {
-      persp.aspect = prevAspect;
-      persp.updateProjectionMatrix();
-    }
-    bridge.invalidate();
-  }
-}
 
 // ── Pattern bake ────────────────────────────────────────────────────
 

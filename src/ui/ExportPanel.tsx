@@ -3,8 +3,8 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { aspectRatio } from '../state/doc';
-import { renderImage, exportModel, type ExportOptions, type ModelFormat } from '../scene/exporters';
-import { blenderKit, webEmbed } from '../scene/handoff';
+import { renderImage } from '../scene/renderImage';
+import type { ExportOptions, ModelFormat } from '../scene/exporters';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
 import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon } from '@phosphor-icons/react';
@@ -12,7 +12,7 @@ import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl,
 import { Note, Row, Section } from './Section';
 import { toast } from './toast';
 import { intakeFile } from '../lib/intake';
-import { loopVideoSupported, renderLoopVideo } from '../scene/loopVideo';
+import { canEncodeVideoHere } from '../lib/capabilities';
 import { bool, num } from '../state/params';
 
 const SIZES: [string, string][] = [
@@ -155,11 +155,13 @@ export function ExportPanel() {
                 variant="outline"
                 className="w-full"
                 loading={busy === 'loop'}
-                disabled={!!busy || !loopVideoSupported()}
+                disabled={!!busy || !canEncodeVideoHere()}
                 onClick={() =>
                   run('loop', async () => {
                     toast(`Rendering ${Math.round(loopDuration * Number(loopFps))} frames…`);
                     await new Promise((r) => setTimeout(r, 30));
+                    // The encoder loads on first use, so it never weighs on start-up.
+                    const { renderLoopVideo } = await import('../scene/loopVideo');
                     const { blob, ext } = await renderLoopVideo({
                       width: lw,
                       height: lh,
@@ -176,7 +178,7 @@ export function ExportPanel() {
                 <FilmStripIcon /> Save loop video
               </Button>
             </Row>
-            {loopVideoSupported() ? null : <Note>This browser can’t encode video. Chrome, Edge and Safari 17+ can.</Note>}
+            {canEncodeVideoHere() ? null : <Note>This browser can’t encode video. Chrome, Edge and Safari 17+ can.</Note>}
           </>
         ) : (
           <Note>Turn on Motion in the Lens tab to save a looping video.</Note>
@@ -271,10 +273,12 @@ export function ExportPanel() {
                   loop: gltfLike ? loopFor(animate) : null,
                 };
                 if (format === 'glb' && kit) {
+                  const { blenderKit } = await import('../scene/handoff');
                   const { blob, notes } = await blenderKit(doc, opts, slug(doc), Number(kitFps));
                   if ((await saveFile(`${slug(doc)}-blender-kit.zip`, blob)) === 'saved') report('Blender kit', blob, notes);
                   return;
                 }
+                const { exportModel } = await import('../scene/exporters');
                 const { blob, notes } = await exportModel(format, opts);
                 if ((await saveFile(`${slug(doc)}.${format}`, blob)) === 'saved') report(format.toUpperCase(), blob, notes);
               })
@@ -317,6 +321,7 @@ export function ExportPanel() {
               run('web', async () => {
                 toast('Building the web embed…');
                 await new Promise((r) => setTimeout(r, 30));
+                const { webEmbed } = await import('../scene/handoff');
                 const { blob, notes } = await webEmbed(
                   doc,
                   { camera: true, lights: true, stage: true, particles: true, bake: true, bakeSize: 1024, loop: loopFor(true) },

@@ -2,7 +2,7 @@
 // levels, like a topographic model milled from soft material. Each level is
 // a flat shelf; between levels the surface rises in a rounded riser, so tops
 // catch a soft highlight and the foot of each step keeps a small fillet.
-import { PlaneGeometry } from 'three';
+import { gridXZ } from './geometry-utils';
 import { createRng } from '../lib/rng';
 import { createNoise3, fbm3 } from '../lib/noise';
 import { num, range, select, str, type Values } from '../state/params';
@@ -67,8 +67,7 @@ export const terraces: GeneratorDef = {
     };
 
     const N = 420;
-    const g = new PlaneGeometry(extent, extent * 0.8, N, Math.round(N * 0.8));
-    g.rotateX(-Math.PI / 2);
+    const g = gridXZ(extent, extent * 0.8, N, Math.round(N * 0.8));
     const pos = g.getAttribute('position');
     const raw = new Float32Array(pos.count);
     let lo = Infinity;

@@ -6,10 +6,7 @@ import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebM
 import { Vector2 } from 'three';
 import { bridge, isPerspective } from './bridge';
 import { applyMotion, holdMotion } from './motion';
-
-export function loopVideoSupported(): boolean {
-  return typeof window !== 'undefined' && 'VideoEncoder' in window;
-}
+import { canEncodeVideoHere } from '../lib/capabilities';
 
 export async function renderLoopVideo(opts: {
   width: number;
@@ -20,7 +17,7 @@ export async function renderLoopVideo(opts: {
 }): Promise<{ blob: Blob; ext: string }> {
   const { gl, composer, camera, scene } = bridge;
   if (!gl || !composer || !camera || !scene) throw new Error('The renderer is still starting. Try again in a moment.');
-  if (!loopVideoSupported()) throw new Error('This browser can’t encode video. Try Chrome, Edge or Safari 17+.');
+  if (!canEncodeVideoHere()) throw new Error('This browser can’t encode video. Try Chrome, Edge or Safari 17+.');
   // H.264 needs even dimensions.
   const width = Math.max(2, Math.round(opts.width / 2) * 2);
   const height = Math.max(2, Math.round(opts.height / 2) * 2);
@@ -37,10 +34,12 @@ export async function renderLoopVideo(opts: {
   const frames = Math.max(2, Math.round(opts.duration * opts.fps));
   const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target: new BufferTarget() });
 
+  const prevTransmission = gl.transmissionResolutionScale;
   holdMotion(true);
   bridge.pauseLoop(true);
   try {
     gl.setPixelRatio(1);
+    gl.transmissionResolutionScale = 1;
     composer.setSize(width, height, false);
     if (persp) {
       persp.aspect = width / height;
@@ -69,6 +68,7 @@ export async function renderLoopVideo(opts: {
     holdMotion(false);
     bridge.pauseLoop(false);
     bridge.setExportScale(1);
+    gl.transmissionResolutionScale = prevTransmission;
     gl.setPixelRatio(prevRatio);
     composer.setSize(prevSize.x, prevSize.y, false);
     if (persp) {

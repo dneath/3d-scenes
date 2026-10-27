@@ -6,12 +6,18 @@ import './styles/tokens.css';
 import { useStore, lookDoc } from './state/store';
 import { mergeDoc } from './state/doc';
 import { bridge } from './scene/bridge';
-import { renderLoopVideo } from './scene/loopVideo';
 import { LOOKS } from './state/looks';
 
 if (import.meta.env.DEV) {
   // Lets automated visual checks drive the document. Stripped from production builds.
-  (window as unknown as Record<string, unknown>).__seedbed = { useStore, lookDoc, mergeDoc, bridge, renderLoopVideo, looks: LOOKS };
+  (window as unknown as Record<string, unknown>).__seedbed = {
+    useStore,
+    lookDoc,
+    mergeDoc,
+    bridge,
+    looks: LOOKS,
+    renderLoopVideo: (opts: Parameters<typeof import('./scene/loopVideo').renderLoopVideo>[0]) => import('./scene/loopVideo').then((m) => m.renderLoopVideo(opts)),
+  };
 }
 
 createRoot(document.getElementById('root')!).render(

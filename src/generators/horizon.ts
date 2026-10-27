@@ -1,6 +1,7 @@
 // Horizon: layered hill silhouettes with an optional orb and still water,
 // after Shifting Horizons, Fluid Textures and the Surface dunes.
 import { BufferAttribute, BufferGeometry, PlaneGeometry, SphereGeometry } from 'three';
+import { gridXZ } from './geometry-utils';
 import { createRng } from '../lib/rng';
 import { createNoise3, fbm3, ridged3 } from '../lib/noise';
 import { bool, num, range, select, str, toggle, type Values } from '../state/params';
@@ -106,8 +107,7 @@ export const horizon: GeneratorDef = {
     };
 
     for (let i = 0; i < hills; i++) {
-      const g = new PlaneGeometry(W, D, 400, 96);
-      g.rotateX(-Math.PI / 2);
+      const g = gridXZ(W, D, 400, 96);
       const pos = g.getAttribute('position');
       for (let k = 0; k < pos.count; k++) {
         const x = pos.getX(k);

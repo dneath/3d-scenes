@@ -14,6 +14,7 @@ import { Atmosphere } from './Atmosphere';
 import { Effects } from './Effects';
 import { CameraRig } from './CameraRig';
 import { Capture } from './Capture';
+import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
 import { bridge, type CameraView } from './bridge';
 import { ContactSheet } from '../ui/ContactSheet';
 import { ArrowsClockwiseIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
@@ -130,12 +131,18 @@ export function Viewport() {
           <Canvas
             className={styles.canvas}
             dpr={dpr}
-            frameloop={loop}
+            performance={{ min: 0.6, max: 1, debounce: 350 }}
+            frameloop="demand"
             shadows="percentage"
             flat
             camera={{ fov: 32, position: [0, 1, 15], near: 0.1, far: 400 }}
             gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}
+            onCreated={({ gl }) => {
+              // Shader error checks make every compile block the main thread; keep them for development only.
+              gl.debug.checkShaderErrors = import.meta.env.DEV;
+            }}
           >
+            <RenderBudget baseDpr={dpr} transmission={TRANSMISSION_SCALE[str(view, 'quality', 'balanced')] ?? 0.75} watching={loop === 'always'} />
             <Capture />
             <CameraRig />
             <Lighting />

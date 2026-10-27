@@ -124,27 +124,38 @@ function paintField(ctx: CanvasRenderingContext2D, W: number, H: number, stops: 
 }
 
 function paintAurora(ctx: CanvasRenderingContext2D, W: number, H: number, bg: Values, stops: GradientStop[], seed: number) {
+  // The color fields are painted at an eighth of the size and scaled up: a blur
+  // this wide costs over a second at full size on a CPU canvas, and the soft
+  // result looks the same.
+  const w = Math.max(24, Math.round(W / 8));
+  const h = Math.max(24, Math.round(H / 8));
+  const small = document.createElement('canvas');
+  small.width = w;
+  small.height = h;
+  const sctx = small.getContext('2d');
+  if (!sctx) return;
   const colors = stops.map((s) => s.color);
   const rng = createRng(seed, 'aurora');
-  ctx.fillStyle = mixHex(averageHex(colors), '#ffffff', 0.25);
-  ctx.fillRect(0, 0, W, H);
+  sctx.fillStyle = mixHex(averageHex(colors), '#ffffff', 0.25);
+  sctx.fillRect(0, 0, w, h);
   const soft = num(bg, 'auroraSoftness', 0.6);
   const scale = num(bg, 'auroraScale', 0.7);
   const blobs = 7;
-  ctx.filter = `blur(${Math.round((0.04 + soft * 0.12) * Math.max(W, H))}px)`;
+  sctx.filter = `blur(${Math.max(1, Math.round((0.04 + soft * 0.12) * Math.max(w, h)))}px)`;
   for (let i = 0; i < blobs; i++) {
     const c = colors[i % colors.length];
-    const x = rng.range(-0.1, 1.1) * W;
-    const y = rng.range(-0.1, 1.1) * H;
-    const r = rng.range(0.25, 0.55) * Math.max(W, H) * scale;
-    ctx.fillStyle = c;
-    ctx.globalAlpha = rng.range(0.55, 0.95);
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * rng.range(0.5, 1), rng.range(0, Math.PI), 0, Math.PI * 2);
-    ctx.fill();
+    const x = rng.range(-0.1, 1.1) * w;
+    const y = rng.range(-0.1, 1.1) * h;
+    const r = rng.range(0.25, 0.55) * Math.max(w, h) * scale;
+    sctx.fillStyle = c;
+    sctx.globalAlpha = rng.range(0.55, 0.95);
+    sctx.beginPath();
+    sctx.ellipse(x, y, r, r * rng.range(0.5, 1), rng.range(0, Math.PI), 0, Math.PI * 2);
+    sctx.fill();
   }
-  ctx.globalAlpha = 1;
-  ctx.filter = 'none';
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, 0, 0, W, H);
 }
 
 /** One step of noise breaks the 8-bit banding that smooth gradients show on large displays. */

@@ -74,3 +74,46 @@ export function fitGeometries(geometries: BufferGeometry[], target: number) {
     g.computeBoundingSphere();
   }
 }
+
+/**
+ * A flat grid in the XZ plane, facing +Y: the same vertices, UVs and winding as
+ * PlaneGeometry(width, depth, nx, nz).rotateX(-π/2), built straight into typed
+ * arrays, which is several times faster for the dense terrains.
+ */
+export function gridXZ(width: number, depth: number, nx: number, nz: number): BufferGeometry {
+  const cols = nx + 1;
+  const rows = nz + 1;
+  const position = new Float32Array(cols * rows * 3);
+  const normal = new Float32Array(cols * rows * 3);
+  const uv = new Float32Array(cols * rows * 2);
+  for (let iz = 0, v = 0; iz < rows; iz++) {
+    const z = -depth / 2 + (iz * depth) / nz;
+    for (let ix = 0; ix < cols; ix++, v++) {
+      position[v * 3] = -width / 2 + (ix * width) / nx;
+      position[v * 3 + 2] = z;
+      normal[v * 3 + 1] = 1;
+      uv[v * 2] = ix / nx;
+      uv[v * 2 + 1] = 1 - iz / nz;
+    }
+  }
+  const index = new Uint32Array(nx * nz * 6);
+  for (let iz = 0, k = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++) {
+      const a = iz * cols + ix;
+      const b = (iz + 1) * cols + ix;
+      const c = b + 1;
+      const d = a + 1;
+      index[k++] = a;
+      index[k++] = b;
+      index[k++] = d;
+      index[k++] = b;
+      index[k++] = c;
+      index[k++] = d;
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(position, 3));
+  g.setAttribute('normal', new BufferAttribute(normal, 3));
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setIndex(new BufferAttribute(index, 1));
+  return g;
+}

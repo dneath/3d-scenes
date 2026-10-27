@@ -1,7 +1,7 @@
 // One entry point for every file a person drops or picks: route by type.
 import { useAssets } from '../state/assets';
 import { useStore } from '../state/store';
-import { extensionOf, MODEL_EXTENSIONS, readImageFile, readModelFile, readSvgFile } from './importers';
+import { extensionOf, MODEL_EXTENSIONS, readImageFile, readSvgFile } from './importers';
 import { toast } from '../ui/toast';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'];
@@ -18,6 +18,7 @@ export async function intakeFile(file: File): Promise<void> {
       toast(`Extruded ${file.name}`);
     } else if (MODEL_EXTENSIONS.includes(ext)) {
       toast(`Reading ${file.name}…`);
+      const { readModelFile } = await import('./modelImport');
       const src = await readModelFile(file);
       assets.setSource(src);
       store.setGenerator('imported');

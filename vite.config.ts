@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: mode === 'artifact' ? 'dist-artifact' : 'dist',
     chunkSizeWarningLimit: 4000,
+    // The single-file artifact inlines everything; the website keeps look previews as cached files that load lazily.
+    assetsInlineLimit: (file: string) => (mode === 'artifact' ? true : file.includes('/assets/looks/') ? false : undefined),
     rollupOptions:
       mode === 'artifact'
         ? { output: { inlineDynamicImports: true, entryFileNames: 'app.js', assetFileNames: '[name][extname]' } }

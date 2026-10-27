@@ -102,9 +102,9 @@ function SeedScale({ seed }: { seed: number }) {
   );
 }
 
-// Small renders of each starting look (scripts/render-look-previews.cjs), inlined so the single-file build carries them.
+// Small renders of each starting look (scripts/render-look-previews.cjs): files on the website, inlined in the single-file build.
 const PREVIEWS = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('../assets/looks/*.webp', { eager: true, query: '?inline', import: 'default' })).map(([path, url]) => [
+  Object.entries(import.meta.glob<string>('../assets/looks/*.webp', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [
     path.split('/').pop()!.replace('.webp', ''),
     url,
   ]),
@@ -126,6 +126,8 @@ function Looks() {
                     alt=""
                     width={64}
                     height={36}
+                    loading="lazy"
+                    decoding="async"
                     className="block h-9 w-16 shrink-0 rounded-[3px] bg-[color:color-mix(in_oklab,var(--foreground)_8%,transparent)] object-cover ring-1 ring-[color:color-mix(in_oklab,var(--foreground)_10%,transparent)]"
                   />
                 ) : (

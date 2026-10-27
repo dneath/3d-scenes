@@ -1,7 +1,6 @@
 // Saving files. In a normal browser tab this is an ordinary download. Inside
 // a claude.ai artifact, downloads go through the viewer's save prompt, which
 // only accepts some extensions — 3D formats are wrapped in a .zip there.
-import { zipSync } from 'fflate';
 
 type Downloads = { save: (req: { filename: string; data: Blob | ArrayBuffer | string }) => Promise<{ status: string }> };
 type ClaudeHost = { use: (name: string) => Promise<unknown> };
@@ -29,6 +28,7 @@ export async function saveFile(filename: string, data: Blob): Promise<'saved' | 
     const ext = filename.split('.').pop()?.toLowerCase() ?? '';
     if (!ARTIFACT_ALLOWED.includes(ext)) {
       const bytes = new Uint8Array(await data.arrayBuffer());
+      const { zipSync } = await import('fflate');
       const zipped = zipSync({ [filename]: bytes }, { level: 6 });
       payload = new Blob([zipped as BlobPart], { type: 'application/zip' });
       name = `${filename}.zip`;

@@ -126,6 +126,7 @@ function Rig() {
     <OrbitControls
       ref={controls}
       makeDefault
+      regress
       enableDamping
       dampingFactor={0.12}
       rotateSpeed={0.7}
