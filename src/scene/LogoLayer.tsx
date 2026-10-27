@@ -1,43 +1,62 @@
 // Your logo, the scene's fixed centerpiece. It sits outside the composition
-// (so Float, Drift, Shuffle and seeds never move it), at the camera's target,
-// facing the camera, sized as a share of the frame's short side. Each fill
+// (so Float, Drift, Shuffle and seeds never move it), centered on the camera's
+// target unless you move it, facing the camera unless you turn it, and sized
+// as a share of the frame's short side (see src/logo/place.ts). Each fill
 // color is its own mesh: the face is drawn twice, once lit into the scene and
 // once on the brand-face layer that the lens lays over the finished image in
 // exact color. Treatments only change the sides and the glow.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import { PivotControls } from '@react-three/drei';
+import type { OnDragStartProps } from '@react-three/drei/web/pivotControls/context';
 import {
   AdditiveBlending,
   Color,
   DataTexture,
   LinearFilter,
+  Matrix4,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  Quaternion,
   RedFormat,
   ShaderMaterial,
   Vector3,
   type Camera,
   type Group,
   type Material,
-  type OrthographicCamera,
 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { useDoc } from '../state/store';
+import { useDoc, useStore } from '../state/store';
 import { aspectRatio } from '../state/doc';
 import { bool, num, str } from '../state/params';
 import { mixHex } from '../lib/color';
 import { buildLogoGeometry, logoDepth, parseLogo, type ParsedLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
-import { shortSideAt } from '../logo/place';
-import { bridge, isPerspective, useSceneInfo } from './bridge';
+import {
+  liftDirection,
+  liveFrameCamera,
+  logoPose,
+  poseValues,
+  positionValues,
+  rotationValues,
+  shortSideAt,
+  type FrameCamera,
+  type PoseValues,
+} from '../logo/place';
+import { bridge, useLogoEdit, useSceneInfo } from './bridge';
 import { LOGO_FACE_LAYER } from './effects/BrandFaceEffect';
 import { loopPhase, motionHeld, registerMotion } from './motion';
 
-const DEG = Math.PI / 180;
 /** How far the glow reaches past the outline, in logo units. */
 const HALO_PAD = 0.45;
+const ONE = new Vector3(1, 1, 1);
+/**
+ * The gizmo is drawn in a three-quarter view (looking down and from the right), because squared
+ * to the camera its turn and tilt rings would be seen edge-on, on top of the arrows.
+ */
+const GIZMO_VIEW: [number, number, number] = [0.44, -0.61, 0];
 
 export function LogoLayer() {
   const vals = useDoc((d) => d.logo);
@@ -106,7 +125,6 @@ export function LogoLayer() {
   }, [halo, faceKey, glow]);
 
   const group = useRef<Group>(null);
-  const turn = num(vals, 'angle', 0) * DEG;
   const size = num(vals, 'size', 0.22);
   const aspect = aspectRatio(str(view, 'aspect', '16:9'));
   const fallback = useMemo(() => new Vector3(...target), [target]);
@@ -126,20 +144,31 @@ export function LogoLayer() {
   // The lift eases to its target, so the logo glides forward or back as the camera moves rather than jumping.
   const liftNow = useRef(lift);
   const lastTarget = useRef(new Vector3());
+  // While the gizmo is dragged, the pose comes from the drag and reaches the document when you let go.
+  const dragging = useRef<PoseValues | null>(null);
+  const pose = poseValues(vals);
+  // Where the logo rests this frame, lifted but not hovering: the gizmo sits here.
+  const rest = useRef({ cam: null as FrameCamera | null, position: new Vector3(), quaternion: new Quaternion(), facing: new Quaternion() });
+  const gizmoMatrix = useMemo(() => new Matrix4(), []);
   const place = useRef<(camera: Camera, target: Vector3) => void>(() => {});
   place.current = (camera, t) => {
     const g = group.current;
     if (!g) return;
     lastTarget.current.copy(t);
+    const cam = liveFrameCamera(camera, t, aspect);
+    const p = logoPose(cam, dragging.current ?? pose, size);
+    const normal = new Vector3(0, 0, 1).applyQuaternion(p.quaternion);
     // Lifted toward the camera past the forms under it; the size below follows the new distance, so it looks the same in the frame.
-    g.position.copy(camera.position).sub(t).normalize().multiplyScalar(liftNow.current).add(t);
-    g.quaternion.copy(camera.quaternion);
-    if (turn) g.rotateY(turn);
-    const short = isPerspective(camera)
-      ? shortSideAt(camera.position.distanceTo(g.position), camera.fov, aspect)
-      : shortSideAt(0, 0, aspect, ((camera as OrthographicCamera).top - (camera as OrthographicCamera).bottom) / (camera as OrthographicCamera).zoom);
-    const world = size * short;
+    g.position.copy(p.center).addScaledVector(liftDirection(p.center, normal, cam), liftNow.current);
+    g.quaternion.copy(p.quaternion);
+    const along = g.position.clone().sub(cam.position).dot(cam.forward);
+    const world = size * shortSideAt(along, cam.fov, cam.aspect, cam.orthoHeight);
     g.scale.setScalar(world);
+    const r = rest.current;
+    r.cam = cam;
+    r.position.copy(g.position);
+    r.quaternion.copy(g.quaternion);
+    r.facing.copy(camera.quaternion);
     if (hover > 0) {
       const a = Math.PI * 2 * phase.current;
       g.translateY(hover * 0.035 * world * Math.sin(a));
@@ -165,11 +194,95 @@ export function LogoLayer() {
     }
     if (moving && !motionHeld()) phase.current = loopPhase(clock.elapsedTime, duration);
     place.current(camera, (controls as OrbitControlsImpl | null)?.target ?? fallback);
+    // The gizmo follows the resting pose, squared to the camera so its arrows run across, up and toward you.
+    gizmoMatrix.compose(rest.current.position, rest.current.facing, ONE);
   });
+
+  const editing = useLogoEdit((s) => s.editing) && on && parts.length > 0;
+  const gizmo = useRef<Group>(null);
+  useEffect(() => {
+    const g = gizmo.current;
+    if (!editing || !g) return;
+    bridge.helpers.add(g);
+    return () => void bridge.helpers.delete(g);
+  }, [editing]);
+  const invalidate = useThree((s) => s.invalidate);
+  const start = useRef({ quaternion: new Quaternion(), facing: new Quaternion(), lift: 0, handle: null as OnDragStartProps | null });
+  const onDragStart = (handle: OnDragStartProps) => {
+    const r = rest.current;
+    // The resting rotation without hover: the camera's facing times turn, tilt and roll.
+    start.current.quaternion.copy(r.quaternion);
+    start.current.facing.copy(r.facing);
+    start.current.lift = liftNow.current;
+    start.current.handle = handle;
+    dragging.current = { ...pose };
+  };
+  const onDrag = (_l: Matrix4, _dl: Matrix4, w: Matrix4, dw: Matrix4) => {
+    const cam = rest.current.cam;
+    const handle = start.current.handle;
+    if (!cam || !dragging.current || !handle) return;
+    const from = { ...pose };
+    if (handle.component === 'Rotator') {
+      const dq = new Quaternion();
+      dw.decompose(new Vector3(), dq, new Vector3());
+      const q = dq.multiply(start.current.quaternion);
+      dragging.current = { ...from, ...rotationValues(start.current.facing.clone().invert().multiply(q)) };
+    } else {
+      // Back from where the gizmo is to where the logo rests, undoing the lift along the same ray.
+      const at = new Vector3().setFromMatrixPosition(w);
+      const normal = new Vector3(0, 0, 1).applyQuaternion(start.current.quaternion);
+      const to = positionValues(cam, at.clone().sub(liftDirection(at, normal, cam).multiplyScalar(start.current.lift)));
+      // Each handle moves only what it names: the red arrow Across, green Up, blue Forward; a square moves its two.
+      const moves = handle.component === 'Arrow' ? [handle.axis] : [0, 1, 2].filter((a) => a !== handle.axis);
+      dragging.current = {
+        ...from,
+        x: moves.includes(0) ? to.x : from.x,
+        y: moves.includes(1) ? to.y : from.y,
+        z: moves.includes(2) ? to.z : from.z,
+      };
+    }
+    invalidate();
+  };
+  const onDragEnd = () => {
+    const d = dragging.current;
+    dragging.current = null;
+    if (!d) return;
+    const moved = Math.abs(d.x - pose.x) + Math.abs(d.y - pose.y) + Math.abs(d.z - pose.z) > 1e-4;
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    useStore.getState().edit((doc) => ({
+      ...doc,
+      logo: {
+        ...doc.logo,
+        ...(moved ? { place: 'free', x: r3(d.x), y: r3(d.y), z: r3(d.z) } : {}),
+        angle: r1(d.angle),
+        tilt: r1(d.tilt),
+        roll: r1(d.roll),
+      },
+    }));
+  };
 
   if (!parts.length) return null;
   return (
-    <group ref={group} name="Logo">
+    <>
+      {editing ? (
+        <PivotControls
+          ref={gizmo}
+          matrix={gizmoMatrix}
+          autoTransform={false}
+          fixed
+          scale={84}
+          rotation={GIZMO_VIEW}
+          lineWidth={3}
+          depthTest={false}
+          disableScaling
+          hoveredColor="#ff7a3d"
+          onDragStart={onDragStart}
+          onDrag={onDrag}
+          onDragEnd={onDragEnd}
+        />
+      ) : null}
+      <group ref={group} name="Logo">
       {haloOn && halo ? (
         <mesh geometry={halo.geometry} material={halo.material} position={[0, 0, -depth / 2 - 0.002]} renderOrder={-1} userData={{ noExport: true }} />
       ) : null}
@@ -180,7 +293,8 @@ export function LogoLayer() {
           <mesh geometry={p.cap} material={mats[i].face} layers={LOGO_FACE_LAYER} userData={{ noExport: true }} />
         </group>
       ))}
-    </group>
+      </group>
+    </>
   );
 }
 

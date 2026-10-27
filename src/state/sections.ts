@@ -394,6 +394,7 @@ export const VIEW: ParamDef[] = [
 ];
 
 const logoOn = (v: Values) => v.enabled === true;
+const logoFree = (v: Values) => logoOn(v) && v.place === 'free';
 
 /**
  * Your logo as the scene's central element. Nothing here is ever shuffled:
@@ -401,12 +402,44 @@ const logoOn = (v: Values) => v.enabled === true;
  * cannot change.
  */
 export const LOGO: ParamDef[] = [
-  toggle('enabled', 'Show logo', false, { rand: false, hint: 'Places your logo at the center of the scene. Generated forms make room for it on every seed.' }),
+  toggle('enabled', 'Show logo', false, { rand: false, hint: 'Places your logo in the scene, centered unless you move it. Generated forms make room for it on every seed.' }),
   range('size', 'Size', 0.08, 0.5, 0.22, {
     step: 0.01,
     rand: false,
     when: logoOn,
     hint: 'The logo’s longest side as a share of the frame’s short side. It stays the same on every seed and every aspect.',
+  }),
+  select(
+    'place',
+    'Position',
+    [
+      ['center', 'Centered'],
+      ['free', 'Free'],
+    ],
+    'center',
+    {
+      display: 'segmented',
+      rand: false,
+      when: logoOn,
+      hint: 'Centered keeps the logo in the middle of the frame. Free lets you move it anywhere in the frame, and nearer or deeper among the forms. Drag it in the viewport with Move logo (L).',
+    },
+  ),
+  range('x', 'Across', -0.5, 0.5, 0, { step: 0.005, digits: 3, bipolar: true, rand: false, when: logoFree, hint: 'Left or right, as a share of the frame’s width.' }),
+  range('y', 'Up', -0.5, 0.5, 0, { step: 0.005, digits: 3, bipolar: true, rand: false, when: logoFree, hint: 'Down or up, as a share of the frame’s height.' }),
+  range('z', 'Forward', -1, 0.6, 0, {
+    step: 0.01,
+    bipolar: true,
+    rand: false,
+    when: logoFree,
+    hint: 'Toward the camera, or back into the scene, as a share of the camera’s distance. Its size in the frame stays the same; what changes is which forms pass in front of it or behind it.',
+  }),
+  range('angle', 'Turn', -80, 80, 0, { ...deg, bipolar: true, rand: false, when: logoOn, hint: 'Turns the logo left or right around its upright axis, so its depth shows.' }),
+  range('tilt', 'Tilt', -80, 80, 0, { ...deg, bipolar: true, rand: false, when: logoOn, hint: 'Tips the top of the logo back (positive) or toward you.' }),
+  range('roll', 'Roll', -180, 180, 0, { ...deg, bipolar: true, rand: false, when: logoOn, hint: 'Spins the logo within the frame.' }),
+  toggle('makeRoom', 'Make room', true, {
+    rand: false,
+    when: logoOn,
+    hint: 'Forms move aside so nothing covers the logo: it comes forward past ribbons and cloth, hills part under it, and still-life pieces slide away. Turn off to tuck it behind or among the forms.',
   }),
   select(
     'treatment',
@@ -438,13 +471,6 @@ export const LOGO: ParamDef[] = [
     rand: false,
     when: logoOn,
     hint: 'A gentle rise and settle once per motion loop, with a slight tilt. Follows Lens → Motion, so it loops with the scene.',
-  }),
-  range('angle', 'Turn', -35, 35, 0, {
-    ...deg,
-    bipolar: true,
-    rand: false,
-    when: (v) => logoOn(v) && v.treatment !== 'flat',
-    hint: 'Turns the logo a little away from the camera so its depth shows.',
   }),
   select(
     'colorFrom',

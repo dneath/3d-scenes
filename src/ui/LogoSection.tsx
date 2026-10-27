@@ -2,7 +2,7 @@
 // sits in the scene. The file is stored in the document, so saved looks and
 // look files keep it; nothing is uploaded anywhere.
 import { useRef, useState } from 'react';
-import { MagnifyingGlassIcon, ShuffleIcon, UploadSimpleIcon } from '@phosphor-icons/react';
+import { ArrowsOutCardinalIcon, ArrowCounterClockwiseIcon, MagnifyingGlassIcon, ShuffleIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { Button } from '../toolcraft/ui';
 import { useStore } from '../state/store';
 import { MAX_LOGO_BYTES } from '../state/doc';
@@ -12,6 +12,12 @@ import { SAMPLE_LOGO } from '../logo/sample';
 import { Note, Row, Section } from './Section';
 import { ParamList } from './controls/ParamList';
 import { CLEAR_RATIO, findClearerSeed, measureLegibility, type Legibility } from '../logo/legibility';
+import { useLogoEdit } from '../scene/bridge';
+
+// Where the logo sits and how it's turned, then how it looks.
+const SPLIT = LOGO.findIndex((d) => d.key === 'makeRoom') + 1;
+const PLACEMENT = LOGO.slice(0, SPLIT);
+const APPEARANCE = LOGO.slice(SPLIT);
 
 export function LogoSection() {
   const values = useStore((s) => s.doc.logo);
@@ -20,6 +26,9 @@ export function LogoSection() {
   const edit = useStore((s) => s.edit);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const editing = useLogoEdit((s) => s.editing);
+  const setEditing = useLogoEdit((s) => s.setEditing);
+  const turned = ['angle', 'tilt', 'roll'].some((k) => Number(values[k] ?? 0) !== 0);
   const [legibility, setLegibility] = useState<Legibility | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const seed = useStore((s) => s.doc.seed);
@@ -66,7 +75,27 @@ export function LogoSection() {
 
   return (
     <Section title="Logo" onReset={() => useStore.getState().resetSection('logo')} defaultOpen={values.enabled === true}>
-      <ParamList defs={LOGO} values={values} onChange={(k, v) => setParam('logo', k, v)} />
+      <ParamList defs={PLACEMENT} values={values} onChange={(k, v) => setParam('logo', k, v)} />
+      {values.enabled === true ? (
+        <Row>
+          <div className="flex gap-1.5">
+            <Button type="button" variant="outline" size="sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Drag the arrows to move the logo and the rings to turn it (L)">
+              <ArrowsOutCardinalIcon /> {editing ? 'Done moving' : 'Move in viewport'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!turned}
+              onClick={() => edit((d) => ({ ...d, logo: { ...d.logo, angle: 0, tilt: 0, roll: 0 } }))}
+              title="Face the camera again: Turn, Tilt and Roll back to 0"
+            >
+              <ArrowCounterClockwiseIcon /> Straighten
+            </Button>
+          </div>
+        </Row>
+      ) : null}
+      <ParamList defs={APPEARANCE} values={values} onChange={(k, v) => setParam('logo', k, v)} />
       <Row>
         <div className="flex gap-1.5">
           <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>

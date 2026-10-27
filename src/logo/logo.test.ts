@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BufferAttribute, Matrix4, PlaneGeometry, SphereGeometry, Vector3 } from 'three';
+import { BufferAttribute, Matrix4, PerspectiveCamera, PlaneGeometry, SphereGeometry, Vector3 } from 'three';
 import { defaultDoc } from '../state/doc';
 import { buildLogoGeometry, parseLogo } from './ingest';
 import { SAMPLE_LOGO } from './sample';
-import { placeLogo } from './place';
+import { docFrameCamera, logoPose, placeLogo, poseRotation, poseValues, positionValues, rotationValues } from './place';
 import { clearForLogo, liftAt, makeKeepOut } from './keepout';
 
 // A ring with an even-odd hole and a leaf, in a 120-unit box: the ring spans 6..114,
@@ -98,5 +98,69 @@ describe('logo keep-out', () => {
     const behind = makeKeepOut(logo, placeLogo({ ...doc, camera: { ...doc.camera, position: [2 * tx - x, y, 2 * tz - z] } }), 0.2, 0.5);
     expect(liftAt(items, behind, new Matrix4())).toBe(0);
     expect(Array.from(sheet.getAttribute('position').array)).toEqual(Array.from(before));
+  });
+});
+
+describe('logo pose', () => {
+  const doc = defaultDoc();
+  const free = (extra: Record<string, number | string>) => ({ ...doc, logo: { ...doc.logo, enabled: true, place: 'free', ...extra } });
+
+  it('centered sits on the target, facing the camera', () => {
+    const p = placeLogo({ ...doc, logo: { ...doc.logo, enabled: true, x: 0.3 } });
+    expect(p.center.distanceTo(new Vector3(...doc.camera.target))).toBeLessThan(1e-6);
+    const toCamera = new Vector3(...doc.camera.position).sub(p.center).normalize();
+    expect(p.normal.dot(toCamera)).toBeCloseTo(1, 5);
+  });
+
+  it('lands where Across and Up say in the frame, at any depth', () => {
+    const cam = docFrameCamera(doc);
+    const camera = new PerspectiveCamera(cam.fov, cam.aspect, 0.1, 400);
+    camera.position.copy(cam.position);
+    camera.lookAt(...doc.camera.target);
+    camera.updateMatrixWorld();
+    for (const z of [-0.8, 0, 0.4]) {
+      const { center } = logoPose(cam, poseValues(free({ x: 0.25, y: -0.2, z }).logo), 0.22);
+      const ndc = center.clone().project(camera);
+      expect(ndc.x).toBeCloseTo(0.5, 4);
+      expect(ndc.y).toBeCloseTo(-0.4, 4);
+    }
+  });
+
+  it('keeps its size in the frame however deep it sits', () => {
+    const cam = docFrameCamera(doc);
+    const near = logoPose(cam, poseValues(free({ z: 0.5 }).logo), 0.22);
+    const far = logoPose(cam, poseValues(free({ z: -1 }).logo), 0.22);
+    const along = (c: Vector3) => c.clone().sub(cam.position).dot(cam.forward);
+    expect(near.scale / along(near.center)).toBeCloseTo(far.scale / along(far.center), 6);
+  });
+
+  it('reads its position and rotation back from a pose', () => {
+    const cam = docFrameCamera(doc);
+    const vals = poseValues(free({ x: -0.31, y: 0.12, z: -0.45, angle: 35, tilt: -20, roll: 70 }).logo);
+    const { center, quaternion } = logoPose(cam, vals, 0.22);
+    const back = positionValues(cam, center);
+    expect(back.x).toBeCloseTo(-0.31, 5);
+    expect(back.y).toBeCloseTo(0.12, 5);
+    expect(back.z).toBeCloseTo(-0.45, 5);
+    const facing = logoPose(cam, poseValues(free({}).logo), 0.22).quaternion;
+    const turned = rotationValues(facing.clone().invert().multiply(quaternion));
+    expect(turned.angle).toBeCloseTo(35, 4);
+    expect(turned.tilt).toBeCloseTo(-20, 4);
+    expect(turned.roll).toBeCloseTo(70, 4);
+    expect(poseRotation(turned).angleTo(poseRotation(vals))).toBeLessThan(1e-6);
+  });
+
+  it('keeps forms clear of a logo moved off center', () => {
+    const logo = parseLogo(SAMPLE_LOGO)!;
+    const placement = placeLogo(free({ x: 0.3, y: 0.2, z: -0.2 }));
+    const ko = makeKeepOut(logo, placement, 0.2, 0.5);
+    // The logo's own center is inside its footprint; a point beside it on screen is not.
+    expect(ko.footprint(placement.center.clone().addScaledVector(placement.normal, 0.5))).toBeLessThan(0.05);
+    expect(ko.footprint(placement.center.clone().addScaledVector(placement.right, ko.halfW * 3))).toBeGreaterThan(0);
+    // A sheet in front of it, across its spot in the frame, lifts it.
+    const sheet = new PlaneGeometry(40, 30, 160, 120);
+    const at = placement.center.clone().addScaledVector(placement.normal, 1);
+    const { lift } = clearForLogo([{ geometry: sheet, position: [at.x, at.y, at.z], t: 0, index: 0 }], ko, new Matrix4());
+    expect(lift - ko.half).toBeGreaterThan(0.9);
   });
 });

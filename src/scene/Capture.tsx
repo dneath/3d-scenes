@@ -5,7 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import type { OrthographicCamera, PerspectiveCamera } from 'three';
 import { useAssets } from '../state/assets';
 import { useStore } from '../state/store';
-import { bridge } from './bridge';
+import { bridge, hideHelpers } from './bridge';
 
 const THUMB_W = 192;
 
@@ -18,6 +18,8 @@ export function Capture() {
   const request = useStore((s) => s.captureRequest);
   const pending = useRef<{ id: number; label: string; frames: number } | null>(null);
   const snapshots = useRef<{ width: number; resolve: (url: string | null) => void }[]>([]);
+  // Editing aids (the logo gizmo) stay out of photographs: hidden until the photo is taken.
+  const showHelpers = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     bridge.gl = gl;
@@ -38,6 +40,7 @@ export function Capture() {
     bridge.snapshot = (width) =>
       new Promise((resolve) => {
         snapshots.current.push({ width, resolve });
+        if (bridge.helpers.size) showHelpers.current ??= hideHelpers();
         invalidate();
       });
   }, [gl, scene, camera, invalidate, get]);
@@ -56,6 +59,7 @@ export function Capture() {
     if (!request) return;
     // Wait a few frames so deferred geometry and the environment have settled.
     pending.current = { id: request.id, label: request.label, frames: 4 };
+    if (bridge.helpers.size) showHelpers.current ??= hideHelpers();
     invalidate();
   }, [request, invalidate]);
 
@@ -63,7 +67,14 @@ export function Capture() {
     // Read the canvas right after the frame is drawn, while its drawing buffer is still valid.
     for (const s of snapshots.current.splice(0)) s.resolve(photograph(gl.domElement, s.width, 0.8));
     const p = pending.current;
-    if (!p) return;
+    if (!p) {
+      if (showHelpers.current && !snapshots.current.length) {
+        showHelpers.current();
+        showHelpers.current = null;
+        invalidate();
+      }
+      return;
+    }
     if (p.frames > 0) {
       p.frames--;
       invalidate();
@@ -72,6 +83,11 @@ export function Capture() {
     pending.current = null;
     useStore.getState().addSheet(photograph(gl.domElement, THUMB_W, 0.78), p.label);
     useStore.getState().clearCapture();
+    if (showHelpers.current) {
+      showHelpers.current();
+      showHelpers.current = null;
+      invalidate();
+    }
   }, 2);
 
   return null;

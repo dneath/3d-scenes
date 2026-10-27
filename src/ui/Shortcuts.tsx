@@ -14,6 +14,7 @@ export const SHORTCUTS: [string, string][] = [
   ['F', 'Frame the composition'],
   ['T', 'Turntable on / off'],
   ['G', 'Guides: thirds, title-safe area, logo clear space'],
+  ['L', 'Move logo: drag to move it, rings to turn it (Esc to finish)'],
   ['P', 'Pin frame to contact sheet'],
   ['E', 'Save 4K PNG'],
   ['H', 'Hide / show panels'],

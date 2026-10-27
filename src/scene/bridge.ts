@@ -1,6 +1,6 @@
 // A small shared handle on the live renderer so UI code outside the Canvas
 // (export buttons, the Frame action) can drive it without prop drilling.
-import type { Camera, Group, OrthographicCamera, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
+import type { Camera, Group, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three';
 import { Box3, Vector3 } from 'three';
 import type { EffectComposer } from 'postprocessing';
 import { create } from 'zustand';
@@ -25,6 +25,8 @@ type Bridge = {
   snapshot: (width: number) => Promise<string | null>;
   /** Pauses (true) or resumes the live render loop, e.g. while an export renders frames itself. */
   pauseLoop: (paused: boolean) => void;
+  /** Editing aids drawn in the viewport (the logo gizmo) that images and video must never show. */
+  helpers: Set<Object3D>;
 };
 
 export type CameraView = 'front' | 'three-quarter' | 'top' | 'low';
@@ -44,7 +46,15 @@ export const bridge: Bridge = {
   setView: () => {},
   snapshot: () => Promise.resolve(null),
   pauseLoop: () => {},
+  helpers: new Set(),
 };
+
+/** Hides the editing aids for a render; call the returned function to bring them back. */
+export function hideHelpers(): () => void {
+  const shown = [...bridge.helpers].filter((h) => h.visible);
+  shown.forEach((h) => (h.visible = false));
+  return () => shown.forEach((h) => (h.visible = true));
+}
 
 export function isPerspective(c: Camera | null): c is PerspectiveCamera {
   return !!c && (c as PerspectiveCamera).isPerspectiveCamera === true;
@@ -71,4 +81,15 @@ export const useSceneInfo = create<SceneInfo>((set) => ({
   setLogoLift: (logoLift) => set({ logoLift }),
   livePose: null,
   setLivePose: (livePose) => set({ livePose }),
+}));
+
+type LogoEdit = {
+  /** Move logo: the viewport shows a gizmo to drag and turn the logo. */
+  editing: boolean;
+  setEditing: (editing: boolean) => void;
+};
+
+export const useLogoEdit = create<LogoEdit>((set) => ({
+  editing: false,
+  setEditing: (editing) => set({ editing }),
 }));

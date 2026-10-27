@@ -4,7 +4,7 @@
 // flows back into its first when played on repeat.
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } from 'mediabunny';
 import { Vector2 } from 'three';
-import { bridge, isPerspective } from './bridge';
+import { bridge, hideHelpers, isPerspective } from './bridge';
 import { applyMotion, holdMotion } from './motion';
 import { canEncodeVideoHere } from '../lib/capabilities';
 
@@ -37,6 +37,7 @@ export async function renderLoopVideo(opts: {
   const prevTransmission = gl.transmissionResolutionScale;
   holdMotion(true);
   bridge.pauseLoop(true);
+  const showHelpers = hideHelpers();
   try {
     gl.setPixelRatio(1);
     gl.transmissionResolutionScale = 1;
@@ -65,6 +66,7 @@ export async function renderLoopVideo(opts: {
     if (output.state === 'started') await output.cancel().catch(() => {});
     throw err;
   } finally {
+    showHelpers();
     holdMotion(false);
     bridge.pauseLoop(false);
     bridge.setExportScale(1);

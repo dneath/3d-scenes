@@ -4,10 +4,11 @@
 // median of that ring using the WCAG contrast ratio; 3:1 is the bar WCAG sets
 // for graphics (1.4.11). "Find a clearer seed" tries nearby seeds and keeps
 // the most legible one.
+import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { bridge } from '../scene/bridge';
 import { useStore } from '../state/store';
 import type { Doc } from '../state/doc';
-import { num, str } from '../state/params';
+import { str } from '../state/params';
 import { parseLogo } from './ingest';
 import { SAMPLE_LOGO } from './sample';
 
@@ -37,7 +38,9 @@ export async function measureLegibility(): Promise<Legibility | null> {
   const logo = parseLogo(doc.logoFile?.text ?? SAMPLE_LOGO);
   if (!logo || logo.strokeOnly) return null;
   const url = await bridge.snapshot(480);
-  if (!url) return null;
+  const group = bridge.logo;
+  const camera = bridge.camera;
+  if (!url || !group || !camera) return null;
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -51,18 +54,46 @@ export async function measureLegibility(): Promise<Legibility | null> {
   ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, W, H).data;
 
-  // The ring: between 2% and 10% of the logo's size outside its outline.
-  const unit = num(doc.logo, 'size', 0.22) * Math.min(W, H);
-  const cx = W / 2;
-  const cy = H / 2;
-  const reach = (Math.max(logo.width, logo.height) / 2 + 0.12) * unit;
+  // The logo may sit anywhere and be turned, so each pixel is traced back onto the logo's plane
+  // and read in logo units there. The ring: between 2% and 10% of the logo's size outside its outline.
+  group.updateMatrixWorld();
+  camera.updateMatrixWorld();
+  const toLogo = group.matrixWorld.clone().invert();
+  const origin = new Vector3().setFromMatrixPosition(group.matrixWorld);
+  const facing = new Vector3(0, 0, 1).transformDirection(group.matrixWorld);
+  const plane = new Plane().setFromNormalAndCoplanarPoint(facing, origin);
+  const reachX = logo.width / 2 + 0.12;
+  const reachY = logo.height / 2 + 0.12;
+  let x0 = W;
+  let x1 = 0;
+  let y0 = H;
+  let y1 = 0;
+  for (const [lx, ly] of [
+    [-reachX, -reachY],
+    [reachX, -reachY],
+    [-reachX, reachY],
+    [reachX, reachY],
+  ]) {
+    const p = new Vector3(lx, ly, 0).applyMatrix4(group.matrixWorld).project(camera);
+    x0 = Math.min(x0, ((p.x + 1) / 2) * W);
+    x1 = Math.max(x1, ((p.x + 1) / 2) * W);
+    y0 = Math.min(y0, ((1 - p.y) / 2) * H);
+    y1 = Math.max(y1, ((1 - p.y) / 2) * H);
+  }
+  const ray = new Raycaster();
+  const ndc = new Vector2();
+  const hit = new Vector3();
   const ring: number[] = [];
   let r = 0;
   let g = 0;
   let b = 0;
-  for (let py = Math.max(0, Math.floor(cy - reach)); py < Math.min(H, cy + reach); py++)
-    for (let px = Math.max(0, Math.floor(cx - reach)); px < Math.min(W, cx + reach); px++) {
-      const d = logo.field.sample((px - cx) / unit, -(py - cy) / unit);
+  for (let py = Math.max(0, Math.floor(y0)); py < Math.min(H, Math.ceil(y1)); py++)
+    for (let px = Math.max(0, Math.floor(x0)); px < Math.min(W, Math.ceil(x1)); px++) {
+      ndc.set(((px + 0.5) / W) * 2 - 1, 1 - ((py + 0.5) / H) * 2);
+      ray.setFromCamera(ndc, camera);
+      if (!ray.ray.intersectPlane(plane, hit)) continue;
+      hit.applyMatrix4(toLogo);
+      const d = logo.field.sample(hit.x, hit.y);
       if (d < 0.02 || d > 0.1) continue;
       const k = (py * W + px) * 4;
       ring.push(luminance(data[k] / 255, data[k + 1] / 255, data[k + 2] / 255));

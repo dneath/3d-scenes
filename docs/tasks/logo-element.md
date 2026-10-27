@@ -1,6 +1,6 @@
 # Task: a logo as the central element
 
-**Status:** P0–P2 shipped. P3, the expressive integrations, remains (see BACKLOG). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
+**Status:** P0–P2 shipped, plus free placement. P3, the expressive integrations, remains (see BACKLOG). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
 
 ## Goal
 
@@ -39,4 +39,6 @@ Add your own logo to any scene as its central element, alongside the generated f
 - **The per-seed gate became a contrast check you run.** Retrying seeds automatically fought the look: the composition is what you chose the seed for, and the geometric keep-out already guarantees nothing covers the logo. What remained was legibility. Check contrast photographs the frame and takes the median luminance of a thin ring just outside the outline (from the logo's distance field), then reports the WCAG contrast ratio of the face colors against it; 3:1 is the bar for graphics (WCAG 1.4.11). Find a clearer seed tries the next twelve seeds and moves only for a gain of 0.25 or more; otherwise it says the colors are the limit and suggests a face color, the Light treatment or a different backdrop.
 - **Guides** (G) add the title-safe area (90% of the frame) and the logo's clear space to the thirds.
 - **Wallpaper pack** renders one logo across your scene or every starting look, in up to five frame shapes, at full quality into a single .zip, then restores your scene without adding undo steps.
-
+- **Free placement.** Position: Centered (the default) or Free. Free adds Across and Up (shares of the frame) and Forward (a share of the camera's distance); Turn, Tilt and Roll work in both. The pose is anchored to the frame, not the world: it is rebuilt from the camera every frame (`logoPose` in `src/logo/place.ts`), so the logo holds its spot while you orbit, and its scale follows its depth so it keeps the same size in the frame. The keep-out projects through the camera for any pose (`project` in `keepout.ts`), so off-center, turned logos still get clear space, and the lift travels along the view ray so the logo never slides on screen.
+- **Move logo** (L) shows a pivot gizmo at the logo, drawn in a three-quarter view because squared to the camera its turn and tilt rings were edge-on, on top of the arrows. Each arrow moves only what it names (red Across, green Up, blue Forward), squares move two, rings turn the logo about the axis they show. The drag stays off the document until you let go, so it never rebuilds the clearance mid-drag and makes one undo step. The gizmo is registered as an editing aid and hidden from PNGs, video, snapshots and the contact sheet.
+- **Make room** (on by default) can be turned off to tuck the logo behind or among the forms. Then the exact-color face pass first draws the scene as depth only, so the face is laid over only the parts you can see.

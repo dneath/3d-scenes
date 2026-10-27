@@ -16,7 +16,7 @@ import { loopPhase, motionHeld, registerMotion } from './motion';
 import { logoDepth, parseLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
 import { placeLogo } from '../logo/place';
-import { clearForLogo, liftAt, makeKeepOut } from '../logo/keepout';
+import { clearForLogo, liftAt, makeKeepOut, type KeepOut } from '../logo/keepout';
 
 const DEG = Math.PI / 180;
 
@@ -108,16 +108,18 @@ export function SceneContents() {
   const keepOutFor = (pose: typeof cameraPose) =>
     logo ? makeKeepOut(logo, placeLogo({ camera: pose, view, logo: logoVals }), logoDepth(logoVals), num(logoVals, 'clearance', 0.5)) : null;
   const ko = useMemo(() => keepOutFor(cameraPose), [logo, cameraPose, view, logoVals]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With Make room off the logo sits exactly where it was put, and forms pass in front of it or behind it.
+  const makeRoom = logoVals.makeRoom !== false;
   const cleared = useMemo(() => {
     const placed = items.map((it, i) => ({ ...it, geometry: painted.geometries[i] ?? it.geometry }));
-    if (!ko) return { items: placed, clones: [], lift: 0 };
+    if (!ko || !makeRoom) return { items: placed, clones: [], lift: 0 };
     try {
       return clearForLogo(placed, ko, toWorld);
     } catch (err) {
       console.error('Logo keep-out failed', err);
       return { items: placed, clones: [], lift: 0 };
     }
-  }, [items, painted, ko, toWorld]);
+  }, [items, painted, ko, toWorld, makeRoom]);
   useEffect(() => () => cleared.clones.forEach((g) => g.dispose()), [cleared]);
 
   // While the camera moves, rebuilding the clearance would stutter: the logo floats forward past
@@ -127,15 +129,15 @@ export function SceneContents() {
   const livePose = useSceneInfo((s) => s.livePose);
   useLayoutEffect(() => {
     const live = livePose && logo ? keepOutFor(livePose) : null;
-    setLogoLift(live ? liftAt(cleared.items, live, toWorld) : cleared.lift);
+    setLogoLift(live && makeRoom ? liftAt(cleared.items, live, toWorld) : cleared.lift);
     const k = live ?? ko;
     if (k)
       materials.forEach((m) => {
         const sf = (m as SurfaceMaterial).userData.sf;
         sf.sfLogoCenter.value.copy(k.placement.center);
-        sf.sfLogoAxis.value.copy(k.placement.normal);
+        calmAxis(k, sf.sfLogoAxis.value);
       });
-  }, [cleared, livePose, logo, toWorld, setLogoLift, ko, materials]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cleared, livePose, logo, toWorld, setLogoLift, ko, materials, makeRoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const special = useMemo(() => {
     const map = new Map<number, Material>();
@@ -213,7 +215,7 @@ export function SceneContents() {
       sf.sfLogoR.value = ko ? ko.radius : 0;
       if (ko) {
         sf.sfLogoCenter.value.copy(ko.placement.center);
-        sf.sfLogoAxis.value.copy(ko.placement.normal);
+        calmAxis(ko, sf.sfLogoAxis.value);
       }
       if (!moving) {
         sf.sfTime.value = 0;
@@ -357,4 +359,10 @@ function skyCube(colors: string[]): CubeTexture {
   tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** The ripple calms in a column around the line from the logo to the camera, wherever the logo sits. */
+function calmAxis(ko: KeepOut, out: Vector3) {
+  const p = ko.placement;
+  return p.ortho ? out.copy(p.view) : out.copy(p.camera).sub(p.center).normalize();
 }

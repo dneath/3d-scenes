@@ -7,6 +7,8 @@ import { aspectRatio } from '../state/doc';
 import { bool, num, str } from '../state/params';
 import { parseLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
+import { poseRotation, poseValues } from '../logo/place';
+import { Vector3 } from 'three';
 import { GENERATORS } from '../generators';
 import { intakeFile } from '../lib/intake';
 import { SceneContents } from './SceneContents';
@@ -17,9 +19,9 @@ import { Effects } from './Effects';
 import { CameraRig } from './CameraRig';
 import { Capture } from './Capture';
 import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
-import { bridge, type CameraView } from './bridge';
+import { bridge, useLogoEdit, type CameraView } from './bridge';
 import { ContactSheet } from '../ui/ContactSheet';
-import { ArrowsClockwiseIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
 import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
 
@@ -39,6 +41,13 @@ export function Viewport() {
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [guides, setGuides] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const logoOn = useStore((s) => bool(s.doc.logo, 'enabled'));
+  const editing = useLogoEdit((s) => s.editing);
+  const setEditing = useLogoEdit((s) => s.setEditing);
+  // Move logo ends when the logo is turned off.
+  useEffect(() => {
+    if (!logoOn) setEditing(false);
+  }, [logoOn, setEditing]);
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -60,6 +69,9 @@ export function Viewport() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'g' && !e.metaKey && !e.ctrlKey) setGuides((g) => !g);
+      const edit = useLogoEdit.getState();
+      if (e.key === 'l' && !e.metaKey && !e.ctrlKey && bool(useStore.getState().doc.logo, 'enabled')) edit.setEditing(!edit.editing);
+      if (e.key === 'Escape' && edit.editing) edit.setEditing(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -121,6 +133,18 @@ export function Viewport() {
         <Button type="button" variant="outline" size="sm" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Guides: thirds, title-safe area and the logo's clear space (G)">
           <GridNineIcon /> Guides
         </Button>
+        {logoOn ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={editing}
+            onClick={() => setEditing(!editing)}
+            title="Move logo: drag the arrows to move it, the rings to turn it (L). Esc to finish."
+          >
+            <ArrowsOutCardinalIcon /> Move logo
+          </Button>
+        ) : null}
         <span className={styles.spacer} />
         <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().pin()} title="Pin this frame to the contact sheet (P)">
           <PushPinIcon /> Pin frame
@@ -168,7 +192,9 @@ export function Viewport() {
         </span>
         <span>{GENERATORS[generator].name}</span>
         <span>{str(view, 'aspect', '16:9')}</span>
-        <span className={styles.hint}>Drag to orbit · Right-drag to pan · Scroll to zoom</span>
+        <span className={styles.hint}>
+          {editing ? 'Arrows move the logo · Rings turn it · Esc to finish' : 'Drag to orbit · Right-drag to pan · Scroll to zoom'}
+        </span>
       </div>
       <ContactSheet />
     </section>
@@ -180,11 +206,26 @@ function Marks({ guides, box }: { guides: boolean; box: { w: number; h: number }
   const logoVals = useStore((s) => s.doc.logo);
   const logoFile = useStore((s) => s.doc.logoFile);
   const logo = guides && bool(logoVals, 'enabled') ? parseLogo(logoFile?.text ?? SAMPLE_LOGO) : null;
-  let clear: { w: number; h: number } | null = null;
+  let clear: { w: number; h: number; left: number; top: number } | null = null;
   if (logo && !logo.strokeOnly) {
     const unit = num(logoVals, 'size', 0.22) * Math.min(box.w, box.h);
     const pad = num(logoVals, 'clearance', 0.5) * logo.height * unit;
-    clear = { w: logo.width * unit + pad * 2, h: logo.height * unit + pad * 2 };
+    // The logo's box grown by its clear space, turned with the logo and flattened onto the frame.
+    const pose = poseValues(logoVals);
+    const q = poseRotation(pose);
+    const hw = (logo.width * unit) / 2 + pad;
+    const hh = (logo.height * unit) / 2 + pad;
+    let ex = 0;
+    let ey = 0;
+    for (const [cx, cy] of [
+      [hw, hh],
+      [hw, -hh],
+    ]) {
+      const c = new Vector3(cx, cy, 0).applyQuaternion(q);
+      ex = Math.max(ex, Math.abs(c.x));
+      ey = Math.max(ey, Math.abs(c.y));
+    }
+    clear = { w: ex * 2, h: ey * 2, left: (0.5 + pose.x) * box.w, top: (0.5 - pose.y) * box.h };
   }
   return (
     <div className={styles.marks} aria-hidden="true">
@@ -197,7 +238,7 @@ function Marks({ guides, box }: { guides: boolean; box: { w: number; h: number }
       {guides ? <span className={styles.thirds} /> : null}
       {guides ? <span className={styles.safeArea} /> : null}
       {clear ? (
-        <span className={styles.clearSpace} style={{ width: clear.w, height: clear.h }}>
+        <span className={styles.clearSpace} style={{ width: clear.w, height: clear.h, left: clear.left, top: clear.top }}>
           <span className={styles.guideLabel}>Logo clear space</span>
         </span>
       ) : null}

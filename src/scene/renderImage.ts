@@ -2,7 +2,7 @@
 // size. Kept apart from the 3D exporters so the PNG buttons don't pull the
 // exporter code into the first load.
 import { Vector2 } from 'three';
-import { bridge, isPerspective } from './bridge';
+import { bridge, hideHelpers, isPerspective } from './bridge';
 
 export async function renderImage(width: number, height: number, opts: { transparent?: boolean } = {}): Promise<Blob> {
   const { gl, composer, camera, scene } = bridge;
@@ -17,6 +17,7 @@ export async function renderImage(width: number, height: number, opts: { transpa
   const prevBackground = scene.background;
   const prevClear = gl.getClearAlpha();
   const prevTransmission = gl.transmissionResolutionScale;
+  const showHelpers = hideHelpers();
 
   try {
     gl.setPixelRatio(1);
@@ -37,6 +38,7 @@ export async function renderImage(width: number, height: number, opts: { transpa
     if (!blob) throw new Error('The image could not be encoded.');
     return blob;
   } finally {
+    showHelpers();
     scene.background = prevBackground;
     gl.setClearAlpha(prevClear);
     gl.transmissionResolutionScale = prevTransmission;

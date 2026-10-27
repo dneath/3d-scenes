@@ -46,7 +46,9 @@ export function Effects() {
   const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
   const gradeFx = useMemo(() => new GradeEffect(), []);
   const grain = useMemo(() => new GrainEffect(), []);
-  const brandFace = useMemo(() => new BrandFaceEffect(() => ({ scene: bridge.scene, camera: bridge.camera })), []);
+  const brandFace = useMemo(() => new BrandFaceEffect(() => ({ scene: bridge.scene, camera: bridge.camera, logo: bridge.logo, helpers: bridge.helpers })), []);
+  // With Make room off, forms can pass in front of the logo, so its exact-color face respects depth.
+  brandFace.occlude = useDoc((d) => d.logo.makeRoom === false);
   const logoOn = useDoc((d) => bool(d.logo, 'enabled'));
   const exportScale = useRef(1);
 

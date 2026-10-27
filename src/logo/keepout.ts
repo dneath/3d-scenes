@@ -29,6 +29,12 @@ export type KeepOut = {
   planeDistance: number;
   /** Signed distance of q, projected through the camera onto the logo plane, to the logo outline (world units; negative inside). */
   footprint: (q: Vector3) => number;
+  /**
+   * Where q lands on the logo plane seen from the camera, in the plane's right/up coordinates
+   * (world units from the logo's center), and the ratio of q's distance from the camera to the
+   * plane's along that ray (1 on the plane, smaller in front). Null when q is behind the camera.
+   */
+  project: (q: Vector3) => { x: number; y: number; k: number } | null;
   /** How far q sits in front of the logo plane, toward the camera. */
   depth: (q: Vector3) => number;
 };
@@ -36,20 +42,41 @@ export type KeepOut = {
 export function makeKeepOut(logo: ParsedLogo, placement: LogoPlacement, thickness: number, clearance: number): KeepOut {
   const s = placement.scale;
   const clear = clearance * logo.height * s;
-  const { center, right, up, normal, camera, ortho } = placement;
-  const D = camera.clone().sub(center).dot(normal);
+  const { center, right, up, normal, camera, view, ortho } = placement;
+  // The camera in the logo plane's coordinates. Centered and unrotated, it sits on the plane's normal (cx = cy = 0).
+  const toCam = camera.clone().sub(center);
+  const D = toCam.dot(normal);
+  const cx = toCam.dot(right);
+  const cy = toCam.dot(up);
+  // Orthographic rays run along the view axis; how steeply they meet the (possibly turned) plane.
+  const vn = view.dot(normal);
+  const vx = view.dot(right);
+  const vy = view.dot(up);
   const tmp = new Vector3();
-  const footprint = (q: Vector3) => {
+  const hit = { x: 0, y: 0, k: 1 };
+  const project = (q: Vector3) => {
     tmp.copy(q).sub(center);
-    let x = tmp.dot(right);
-    let y = tmp.dot(up);
-    if (!ortho) {
-      const along = D - tmp.dot(normal);
-      if (along <= 1e-3) return Infinity;
-      x *= D / along;
-      y *= D / along;
+    const x = tmp.dot(right);
+    const y = tmp.dot(up);
+    const d = tmp.dot(normal);
+    if (ortho) {
+      if (Math.abs(vn) < 1e-3) return null;
+      const t = d / vn;
+      hit.x = x - vx * t;
+      hit.y = y - vy * t;
+      hit.k = 1;
+      return hit;
     }
-    return logo.field.sample(x / s, y / s) * s;
+    const along = D - d;
+    if (along <= 1e-3 || D <= 1e-3) return null;
+    hit.k = along / D;
+    hit.x = cx + (x - cx) / hit.k;
+    hit.y = cy + (y - cy) / hit.k;
+    return hit;
+  };
+  const footprint = (q: Vector3) => {
+    const h = project(q);
+    return h ? logo.field.sample(h.x / s, h.y / s) * s : Infinity;
   };
   const depth = (q: Vector3) => tmp.copy(q).sub(center).dot(normal);
   return {
@@ -61,6 +88,7 @@ export function makeKeepOut(logo: ParsedLogo, placement: LogoPlacement, thicknes
     radius: Math.hypot(logo.width, logo.height) * 0.5 * s + clear,
     planeDistance: D,
     footprint,
+    project,
     depth,
   };
 }
@@ -88,14 +116,13 @@ function itemMatrix(item: GenItem): Matrix4 {
  */
 export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4): { items: GenItem[]; clones: BufferGeometry[]; lift: number } {
   const clones: BufferGeometry[] = [];
-  const { right, up, center, ortho } = ko.placement;
+  const { up } = ko.placement;
   // A wide falloff, scaled to the logo, so the ground parts in one smooth sweep instead of a notch with walls.
   const feather = ko.clear + Math.max(ko.halfW, ko.halfH) * 1.4;
   const behindBy = ko.half + ko.clear;
   // Room in front of the forms for the clear space and for motion (ripple and float move them a little).
   const margin = ko.half + ko.clear * 0.3;
   const q = new Vector3();
-  const rel = new Vector3();
   const shift = new Vector3();
   let lift = 0;
 
@@ -141,10 +168,9 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
       // Full depth from the logo's back face forward, easing to nothing further back, so there is no wall where the dip ends.
       const wd = smoothstep(-(behindBy + feather), -ko.half, d);
       if (wd <= 0) continue;
-      const k = ortho ? 1 : Math.max(1e-3, (ko.planeDistance - d) / ko.planeDistance);
-      rel.copy(q).sub(center);
-      const x = rel.dot(right) / k;
-      const y = rel.dot(up) / k;
+      const h = ko.project(q);
+      if (!h) continue;
+      const { x, y, k } = h;
       const drop = y + ko.halfH + ko.clear;
       if (drop <= 0) continue;
       // The deeper the dip, the wider the valley, so its sides stay gentle slopes rather than walls.
@@ -169,7 +195,7 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
     return { ...item, geometry };
   });
   // Never closer than 40% of the way from the camera.
-  if (!ortho) lift = Math.min(lift, ko.planeDistance * 0.6);
+  if (!ko.placement.ortho) lift = Math.min(lift, ko.planeDistance * 0.6);
   return { items: out, clones, lift };
 }
 
