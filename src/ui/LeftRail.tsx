@@ -18,7 +18,7 @@ import { GeneratorGlyph } from './icons';
 import { MyLooks } from './MyLooks';
 import { LogoSection } from './LogoSection';
 
-/** Rows that read as a pressed choice in tungsten, the kit's selection tone. */
+/** Rows that read as a pressed choice in ember, the app's live-state tone. */
 const choiceClass =
   'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border border-transparent px-2 text-left transition-colors hover:bg-[color:color-mix(in_oklab,var(--foreground)_6%,transparent)] aria-pressed:border-[color:color-mix(in_oklab,var(--link)_45%,transparent)] aria-pressed:bg-[color:color-mix(in_oklab,var(--link)_12%,transparent)] aria-checked:border-[color:color-mix(in_oklab,var(--link)_45%,transparent)] aria-checked:bg-[color:color-mix(in_oklab,var(--link)_12%,transparent)] focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]';
 
@@ -62,7 +62,7 @@ function SeedBlock() {
         </Button>
         <Input
           id="seed-input"
-          className="h-8 min-w-0 flex-1 text-center font-mono text-[15px] tracking-[0.12em] text-[color:var(--tungsten)]"
+          className="h-8 min-w-0 flex-1 text-center font-mono text-[15px] tracking-[0.12em] text-[color:var(--ember)]"
           inputMode="numeric"
           autoComplete="off"
           value={draft ?? String(seed).padStart(6, '0')}
@@ -97,7 +97,7 @@ function SeedScale({ seed }: { seed: number }) {
       className="relative h-2 [container-type:inline-size] bg-[repeating-linear-gradient(90deg,color-mix(in_oklab,var(--foreground)_22%,transparent)_0_1px,transparent_1px_10%)] [background-position:0_100%] [background-size:100%_4px] bg-no-repeat"
       aria-hidden="true"
     >
-      <span className="absolute top-0 left-0 h-2 w-0.5 rounded-full bg-[color:var(--tungsten)]" style={{ transform: `translateX(${pct}cqw)` }} />
+      <span className="absolute top-0 left-0 h-2 w-0.5 rounded-full bg-[color:var(--ember)]" style={{ transform: `translateX(${pct}cqw)` }} />
     </div>
   );
 }
@@ -197,7 +197,7 @@ function ImportSection() {
           onClick={() => input.current?.click()}
           className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-dashed border-[color:color-mix(in_oklab,var(--border)_22%,transparent)] px-3 py-3 text-left transition-colors hover:border-[color:color-mix(in_oklab,var(--link)_60%,transparent)] hover:bg-[color:color-mix(in_oklab,var(--foreground)_4%,transparent)]"
         >
-          <UploadSimpleIcon className="size-5 shrink-0 text-[color:var(--tungsten)]" />
+          <UploadSimpleIcon className="size-5 shrink-0 text-[color:var(--ember)]" />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-xs-plus font-medium">Import SVG or 3D model</span>
             <span className="text-xs text-[color:color-mix(in_oklab,var(--foreground)_62%,transparent)]">SVG · GLB · glTF · OBJ · STL · PLY · FBX, or drop it on the canvas</span>

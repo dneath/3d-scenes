@@ -1,7 +1,7 @@
-// The sample mark shown until you add your own logo: a ring with a seed
-// leaf, drawn for Seedform. Two colors and a hole, so it exercises the same
-// paths a real logo does.
-export const SAMPLE_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <path fill="#f0a85a" fill-rule="evenodd" d="M60 6a54 54 0 1 1 0 108a54 54 0 1 1 0-108zm0 14a40 40 0 1 0 0 80a40 40 0 1 0 0-80z"/>
-  <path fill="#ffffff" d="M36 74c6-22 24-36 50-36c-4 24-22 40-50 36z"/>
+// The sample mark shown until you add your own logo: Seedbed's own pixel
+// sprout (see src/ui/SeedbedMark.tsx). Two colors and many separate cells,
+// so it exercises the same per-color extrusion and field union a real logo does.
+export const SAMPLE_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <g fill="#E87035"><rect x="2" y="2" width="3" height="1"/><rect x="11" y="2" width="3" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="10" y="3" width="4" height="1"/><rect x="3" y="4" width="4" height="1"/><rect x="9" y="4" width="4" height="1"/><rect x="4" y="5" width="4" height="1"/><rect x="8" y="5" width="4" height="1"/><rect x="5" y="6" width="6" height="1"/><rect x="7" y="7" width="2" height="3"/></g>
+  <g fill="#BA4A00"><rect x="6" y="10" width="4" height="1"/><rect x="4" y="11" width="8" height="1"/><rect x="2" y="12" width="12" height="1"/><rect x="0" y="13" width="16" height="1"/></g>
 </svg>`;

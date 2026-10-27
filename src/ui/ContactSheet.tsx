@@ -23,7 +23,7 @@ export function ContactSheet() {
             <span className="block aspect-video w-full rounded-sm bg-[color:var(--muted)]" />
           )}
           <span className="flex min-w-0 items-baseline gap-1.5 px-0.5 font-mono text-2xs text-[color:color-mix(in_oklab,var(--foreground)_70%,transparent)]">
-            <span className="text-[color:var(--tungsten)]">{String(sheet.length - i).padStart(2, '0')}</span>
+            <span className="text-[color:var(--ember)]">{String(sheet.length - i).padStart(2, '0')}</span>
             <span className="min-w-0 flex-1 truncate font-sans">{e.label}</span>
             <span>{String(e.doc.seed).padStart(6, '0')}</span>
           </span>

@@ -1,4 +1,4 @@
-/* Toolcraft UI kit theme for Seedform. The kit's components are vendored in
+/* Toolcraft UI kit theme for Seedbed. The kit's components are vendored in
    src/toolcraft/ui; this file supplies its Tailwind theme and tokens, tuned for
    reading at a desk: type one step larger than the kit's defaults, labels at
    full strength, and opaque panels in place of the kit's frosted ones. */
@@ -30,7 +30,8 @@
 @custom-variant focus-visible (&:is([data-focus-visible-mode="keyboard"] *):focus-visible);
 
 /* Darkroom neutrals: the artboard is the only bright thing on screen.
-   Tungsten marks what is live (the seed, active looks, selected stops). */
+   Ember (the orange of Daniel Neath's portfolio) marks what is live: the
+   seed, active looks, selected stops. */
 :root {
   /* Toolcraft's runtime dark theme: borders and inputs are the foreground
      color mixed down by each component, so one value sets every edge. */
@@ -40,14 +41,15 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --link: #f0a85a;
+  --link: #e87035;
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: var(--foreground);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: #262626;
   --muted-foreground: oklch(0.76 0 0);
-  --accent: #f0a85a;
+  /* Filled selections carry white text, so they take the deeper ember (5.2:1). */
+  --accent: #ba4a00;
   --accent-foreground: oklch(0.985 0 0);
   --inspect: #b48cf2;
   --attention: #ea733a;
@@ -62,9 +64,10 @@
   --button-radius-sm: 0.25rem;
   --button-radius-md: 0.375rem;
   --button-radius-lg: 0.5rem;
-  /* Seedform's own marks: tungsten for what is live. */
-  --tungsten: #f0a85a;
-  --tungsten-ink: #1b1309;
+  /* Marks for what is live, on the dark panels (5.4:1 on the background). */
+  --ember: #e87035;
+  --ember-deep: #ba4a00;
+  --ember-ink: #1d0d04;
   color-scheme: dark;
 }
 
@@ -75,12 +78,18 @@
     outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
   }
 
+  /* Black all the way out, including overscroll and any space around the app. */
   html {
     font-family: var(--font-sans);
+    background-color: #000;
+    color-scheme: dark;
+    min-height: 100%;
   }
 
   body {
-    background-color: var(--background);
+    margin: 0;
+    min-height: 100vh;
+    background-color: #000;
     color: var(--foreground);
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;

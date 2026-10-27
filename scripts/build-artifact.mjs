@@ -14,8 +14,8 @@ const css = cssFile ? readFileSync(join(dir, cssFile), 'utf8') : '';
 const safeJs = js.replace(/<\/script/gi, '<\\/script');
 const safeCss = css.replace(/<\/style/gi, '<\\/style');
 
-const page = `<title>Seedform</title>
-<meta name="description" content="Seeded abstract 3D scenes: generate, restyle, light, grade, and export to PNG or GLB, OBJ, STL and USDZ.">
+const page = `<title>Seedbed</title>
+<meta name="description" content="Seedbed grows abstract 3D scenes from a seed: generate, restyle, light, grade and animate them, then export images, loop videos, 3D files or a web embed.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -24,5 +24,5 @@ const page = `<title>Seedform</title>
 <script type="module">${safeJs}</script>
 `;
 
-writeFileSync(join(dir, 'seedform.html'), page);
-console.log(`Wrote ${join(dir, 'seedform.html')} (${(page.length / 1024 / 1024).toFixed(2)} MB)`);
+writeFileSync(join(dir, 'seedbed.html'), page);
+console.log(`Wrote ${join(dir, 'seedbed.html')} (${(page.length / 1024 / 1024).toFixed(2)} MB)`);

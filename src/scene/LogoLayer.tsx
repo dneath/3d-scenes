@@ -18,8 +18,10 @@ import {
   RedFormat,
   ShaderMaterial,
   Vector3,
+  type Camera,
   type Group,
   type Material,
+  type OrthographicCamera,
 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useDoc } from '../state/store';
@@ -31,6 +33,7 @@ import { SAMPLE_LOGO } from '../logo/sample';
 import { shortSideAt } from '../logo/place';
 import { bridge, isPerspective, useSceneInfo } from './bridge';
 import { LOGO_FACE_LAYER } from './effects/BrandFaceEffect';
+import { loopPhase, motionHeld, registerMotion } from './motion';
 
 const DEG = Math.PI / 180;
 /** How far the glow reaches past the outline, in logo units. */
@@ -115,18 +118,45 @@ export function LogoLayer() {
     };
   }, [parts]);
 
-  useFrame(({ camera, controls }) => {
+  // Hover: one rise and settle per loop with a slight tilt, on the shared loop clock so it repeats with everything else.
+  const moving = useDoc((d) => bool(d.motion, 'enabled'));
+  const duration = useDoc((d) => num(d.motion, 'duration', 12));
+  const hover = moving ? num(vals, 'hover', 0.35) : 0;
+  const phase = useRef(0);
+  const lastTarget = useRef(new Vector3());
+  const place = useRef<(camera: Camera, target: Vector3) => void>(() => {});
+  place.current = (camera, t) => {
     const g = group.current;
     if (!g) return;
-    const t = (controls as OrbitControlsImpl | null)?.target ?? fallback;
+    lastTarget.current.copy(t);
     // Lifted toward the camera past the forms under it; the size below follows the new distance, so it looks the same in the frame.
     g.position.copy(camera.position).sub(t).normalize().multiplyScalar(lift).add(t);
     g.quaternion.copy(camera.quaternion);
     if (turn) g.rotateY(turn);
     const short = isPerspective(camera)
       ? shortSideAt(camera.position.distanceTo(g.position), camera.fov, aspect)
-      : shortSideAt(0, 0, aspect, (camera.top - camera.bottom) / camera.zoom);
-    g.scale.setScalar(size * short);
+      : shortSideAt(0, 0, aspect, ((camera as OrthographicCamera).top - (camera as OrthographicCamera).bottom) / (camera as OrthographicCamera).zoom);
+    const world = size * short;
+    g.scale.setScalar(world);
+    if (hover > 0) {
+      const a = Math.PI * 2 * phase.current;
+      g.translateY(hover * 0.035 * world * Math.sin(a));
+      g.rotateX(hover * 0.07 * Math.sin(a + Math.PI / 2) * Math.sin(a));
+      g.rotateZ(hover * 0.025 * Math.sin(a));
+    }
+  };
+  useEffect(
+    () =>
+      registerMotion((t) => {
+        phase.current = t;
+        if (bridge.camera) place.current(bridge.camera, lastTarget.current);
+      }),
+    [],
+  );
+
+  useFrame(({ camera, controls, clock }) => {
+    if (moving && !motionHeld()) phase.current = loopPhase(clock.elapsedTime, duration);
+    place.current(camera, (controls as OrbitControlsImpl | null)?.target ?? fallback);
   });
 
   if (!parts.length) return null;

@@ -33,7 +33,7 @@ export function Section({
             label={locked ? `Unlock ${LOCK_LABELS[lock].toLowerCase()} (Shuffle leaves it alone while locked)` : `Lock ${LOCK_LABELS[lock].toLowerCase()} so Shuffle leaves it alone`}
             onClick={() => toggleLock(lock)}
           >
-            {locked ? <LockSimpleIcon weight="fill" className="text-[color:var(--tungsten)] !opacity-100" /> : <LockSimpleOpenIcon />}
+            {locked ? <LockSimpleIcon weight="fill" className="text-[color:var(--ember)] !opacity-100" /> : <LockSimpleOpenIcon />}
           </PanelIconButton>
         ) : null}
         {onReset ? (

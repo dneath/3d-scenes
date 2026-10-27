@@ -6,22 +6,28 @@ import { SAMPLE_LOGO } from './sample';
 import { placeLogo } from './place';
 import { clearForLogo, makeKeepOut } from './keepout';
 
-// SVG units to the sample's unit space: the ring spans 6..114, so the center is 60 and 1 unit is 108 px.
+// A ring with an even-odd hole and a leaf, in a 120-unit box: the ring spans 6..114,
+// so its center is 60 and one unit-space length is 108 px.
+const RING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <path fill="#f0a85a" fill-rule="evenodd" d="M60 6a54 54 0 1 1 0 108a54 54 0 1 1 0-108zm0 14a40 40 0 1 0 0 80a40 40 0 1 0 0-80z"/>
+  <path fill="#ffffff" d="M36 74c6-22 24-36 50-36c-4 24-22 40-50 36z"/>
+</svg>`;
 const unit = (x: number, y: number): [number, number] => [(x - 60) / 108, -(y - 60) / 108];
 
 describe('logo ingestion', () => {
   const logo = parseLogo(SAMPLE_LOGO)!;
+  const ring = parseLogo(RING)!;
 
   it('splits fills by color and normalizes to unit size', () => {
     expect(logo).not.toBeNull();
-    expect(logo.layers.map((l) => l.color).sort()).toEqual(['#f0a85a', '#ffffff']);
+    expect(logo.layers.map((l) => l.color).sort()).toEqual(['#ba4a00', '#e87035']);
     expect(Math.max(logo.width, logo.height)).toBeCloseTo(1, 2);
   });
 
-  it('keeps the ring’s hole open in the distance field', () => {
-    expect(logo.field.sample(...unit(60, 13))).toBeLessThan(0); // on the ring
-    expect(logo.field.sample(...unit(60, 30))).toBeGreaterThan(0); // in the hole, clear of the leaf
-    expect(logo.field.sample(...unit(60, -30))).toBeGreaterThan(0.2); // well outside
+  it('keeps a ring’s hole open in the distance field', () => {
+    expect(ring.field.sample(...unit(60, 13))).toBeLessThan(0); // on the ring
+    expect(ring.field.sample(...unit(60, 30))).toBeGreaterThan(0); // in the hole, clear of the leaf
+    expect(ring.field.sample(...unit(60, -30))).toBeGreaterThan(0.2); // well outside
   });
 
   it('builds caps and sides per color, centered on z = 0', () => {

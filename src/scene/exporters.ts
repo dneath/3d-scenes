@@ -203,7 +203,7 @@ function exportMaterial(src: Material, geometry: BufferGeometry, opts: ExportOpt
   m.userData = {};
   m.defines = {};
   m.onBeforeCompile = () => {};
-  m.name = src.name || 'Seedform surface';
+  m.name = src.name || 'Seedbed surface';
   let geo = geometry;
 
   const sf = surface?.userData.sf;
@@ -245,7 +245,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   const { content, scene: live, camera, stage } = bridge;
   if (!content || !live) throw new Error('Nothing to export yet.');
   const root = new Scene();
-  root.name = 'Seedform';
+  root.name = 'Seedbed';
   const disposables: { dispose: () => void }[] = [];
 
   const cloneMeshes = (src: Object3D, name: string) => {
@@ -258,7 +258,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
     const toLocal = new Matrix4().copy(src.matrixWorld).invert();
     src.traverse((child) => {
       const mesh = child as Mesh;
-      // Fuzz shells and dust are shader effects with no meaningful geometry outside Seedform.
+      // Fuzz shells and dust are shader effects with no meaningful geometry outside Seedbed.
       if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || mesh.userData.noExport) return;
       const { material, geometry, textures } = exportMaterial(mesh.material as Material, mesh.geometry, opts);
       const out = new Mesh(geometry, material);
@@ -302,7 +302,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
       const z = camera.zoom;
       cam = new OrthographicCamera(camera.left / z, camera.right / z, camera.top / z, camera.bottom / z, camera.near, camera.far);
     }
-    cam.name = 'Seedform Camera';
+    cam.name = 'Seedbed Camera';
     cam.position.copy(camera.position);
     cam.quaternion.copy(camera.quaternion);
     root.add(cam);
@@ -342,7 +342,7 @@ export async function exportModel(format: ModelFormat, opts: ExportOptions): Pro
       }
       case 'obj': {
         const text = new OBJExporter().parse(scene);
-        return new Blob([`# Exported from Seedform\n${text}`], { type: 'text/plain' });
+        return new Blob([`# Exported from Seedbed\n${text}`], { type: 'text/plain' });
       }
       case 'stl': {
         const view = new STLExporter().parse(scene, { binary: true }) as DataView;

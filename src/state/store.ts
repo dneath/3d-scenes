@@ -9,6 +9,7 @@ import type { ParamValue } from './params';
 import { FINISHES, FUZZ_STYLES } from './sections';
 import { shuffleDoc, type LockKey } from './shuffle';
 
+// The key keeps the app's first name so the last session survives the rename.
 const STORAGE_KEY = 'seedform.doc.v1';
 const HISTORY_LIMIT = 120;
 const COALESCE_MS = 450;

@@ -145,7 +145,7 @@
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 1px dashed var(--tungsten);
+  border: 1px dashed var(--ember);
   border-radius: var(--radius-m);
   background: color-mix(in srgb, var(--drape) 82%, transparent);
   pointer-events: none;
@@ -177,7 +177,7 @@
 }
 
 .counter b {
-  color: var(--tungsten);
+  color: var(--ember);
   font-weight: 500;
 }
 

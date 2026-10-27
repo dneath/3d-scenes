@@ -44,7 +44,7 @@ export async function saveFile(filename: string, data: Blob): Promise<'saved' | 
   }
   if (insideArtifact()) {
     // A plain download link is inert inside the artifact frame; say so instead of failing silently.
-    throw new Error('Saving files isn’t available in this view. Open the artifact in claude.ai, or run Seedform locally (see the README).');
+    throw new Error('Saving files isn’t available in this view. Open the artifact in claude.ai, or run Seedbed locally (see the README).');
   }
   const url = URL.createObjectURL(data);
   const a = document.createElement('a');

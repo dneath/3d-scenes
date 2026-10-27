@@ -59,7 +59,7 @@ export async function readModelFile(file: File): Promise<ModelSource> {
       root = new FBXLoader().parse(await file.arrayBuffer(), '');
       break;
     default:
-      throw new Error(`Seedform can't read .${ext} files. Use GLB, glTF, OBJ, STL, PLY or FBX.`);
+      throw new Error(`Seedbed can't read .${ext} files. Use GLB, glTF, OBJ, STL, PLY or FBX.`);
   }
   return flattenModel(root, file.name);
 }

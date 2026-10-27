@@ -417,6 +417,12 @@ export const LOGO: ParamDef[] = [
     hint: 'Rounds the side edges inward. The outline itself never grows, and thin strokes limit how far it can go.',
   }),
   range('glow', 'Glow', 0.5, 8, 3, { step: 0.01, rand: false, when: (v) => logoOn(v) && v.treatment === 'light' }),
+  range('hover', 'Hover', 0, 1, 0.35, {
+    step: 0.01,
+    rand: false,
+    when: logoOn,
+    hint: 'A gentle rise and settle once per motion loop, with a slight tilt. Follows Lens → Motion, so it loops with the scene.',
+  }),
   range('angle', 'Turn', -35, 35, 0, {
     ...deg,
     bipolar: true,

@@ -16,6 +16,7 @@ import { LOCK_LABELS, type LockKey } from '../state/shuffle';
 import { SHORTCUTS } from './Shortcuts';
 import { exportPng } from './ExportPanel';
 import { toast } from './toast';
+import { SeedbedMark } from './SeedbedMark';
 
 export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -40,11 +41,8 @@ export function TopBar({ className }: { className?: string }) {
   return (
     <header className={cn('flex min-w-0 items-center gap-2 px-1', className)}>
       <div className="flex items-center gap-2 pr-2 pl-2">
-        <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M4.5 11.5c2.5-5 6.5-6 9-5" fill="none" stroke="var(--tungsten)" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-        <span className="text-sm font-semibold tracking-tight">Seedform</span>
+        <SeedbedMark className="size-5" />
+        <span className="text-sm font-semibold tracking-tight">Seedbed</span>
       </div>
       <div className="flex items-center gap-0.5">
         <IconButton label="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>

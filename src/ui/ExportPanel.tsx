@@ -31,7 +31,7 @@ const FORMATS: { value: ModelFormat; label: string; note: string }[] = [
 ];
 
 export function slug(doc: { generator: string; seed: number }) {
-  return `seedform-${GENERATORS[doc.generator as keyof typeof GENERATORS]?.name.toLowerCase().replace(/\s+/g, '-') ?? 'scene'}-${String(doc.seed).padStart(6, '0')}`;
+  return `seedbed-${GENERATORS[doc.generator as keyof typeof GENERATORS]?.name.toLowerCase().replace(/\s+/g, '-') ?? 'scene'}-${String(doc.seed).padStart(6, '0')}`;
 }
 
 export function imageSize(aspect: string, longEdge: number): [number, number] {
@@ -82,7 +82,7 @@ export function ExportPanel() {
     }
   };
 
-  const lookJson = () => JSON.stringify({ app: 'Seedform', version: 1, doc }, null, 2);
+  const lookJson = () => JSON.stringify({ app: 'Seedbed', version: 1, doc }, null, 2);
 
   return (
     <>

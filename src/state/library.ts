@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import { defaultDoc, mergeDoc, type Doc } from './doc';
 
+// The key keeps the app's first name so looks saved before the rename stay put.
 const STORAGE_KEY = 'seedform.library.v1';
 
 export type SavedLook = { id: string; name: string; savedAt: number; thumb: string | null; doc: Doc };
@@ -48,7 +49,7 @@ function writeLibrary(looks: SavedLook[]) {
     throw new Error(
       quota
         ? 'This browser’s storage is full. Delete a few saved looks, or use Export → Look → Save to keep it as a file.'
-        : 'This browser won’t let Seedform store looks here (private browsing or blocked storage). Use Export → Look → Save instead.',
+        : 'This browser won’t let Seedbed store looks here (private browsing or blocked storage). Use Export → Look → Save instead.',
     );
   }
 }
