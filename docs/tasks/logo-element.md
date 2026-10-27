@@ -1,6 +1,6 @@
 # Task: a logo as the central element
 
-**Status:** in progress (P0–P1 first). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
+**Status:** P0 and most of P1 shipped. Ripple attenuation near the logo and P2–P3 remain (see BACKLOG). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
 
 ## Goal
 
@@ -28,3 +28,11 @@ Add your own logo to any scene as its central element, alongside the generated f
 - Seeds, Shuffle and motion never move or recolor it.
 - A sampled cap pixel matches the brand color under all starting looks.
 - No generated geometry sits inside the keep-out for a sample of seeds per look.
+
+## What shipped, and what changed from the plan
+
+- Ingestion, placement, the Logo panel, treatments (Flat, Extruded, Light, Glass, plus a Turn to show depth), the brand-exact face pass, and per-look persistence (the logo travels with saved looks and carries across starting looks).
+- **Sheets are not dented.** The first build pushed ribbon and cloth points behind the logo along the view ray. In renders it read as a crater with stepped walls. Instead, sheets, ribbons, tubes and blobs keep their shape, and the logo comes forward along the view axis until it is in front of whatever crosses its outline, scaled by distance so its size in the frame is unchanged (`lift` in `src/logo/keepout.ts`).
+- Terrain parts in a valley whose width grows with its depth and whose dip eases off with distance behind the logo, so there are no walls. Still-life pieces slide aside within the logo plane.
+- The keep-out is computed from the saved camera pose and refreshed when an orbit ends. During a drag or turntable the logo follows the live camera while forms keep the last clearance.
+

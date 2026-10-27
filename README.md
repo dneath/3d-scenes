@@ -46,6 +46,8 @@ Needs a browser with WebGL 2.
 
 **My looks.** Name the current scene and press Save to keep it in the left rail, with a thumbnail. Open, update, rename or delete saved looks any time. They stay in this browser on this device; Export → Look writes a file you can move elsewhere.
 
+**Logo.** Turn on Logo (left rail) and add your SVG to make it the scene's centerpiece. It sits at the center of the frame, facing the camera, at a set share of the frame's short side, so it looks the same on every seed, look, aspect and motion loop, and it carries over when you switch looks. The face always keeps the file's exact colors (it's laid over the image after the grade); choose Flat, Extruded, Light (a glow drawn from the logo's outline) or Glass for the rest, or recolor it from the palette. Generated forms make room: ribbons, cloth and blobs pass behind it, hills part in a valley under it, and still-life pieces move aside. Still Life's hero and the Horizon orb step back while a logo is on. The SVG is saved with the look; strokes need outlining first.
+
 **Contact sheet.** Every seed, shuffle and look you try is photographed under the artboard. Click a frame to go back to it exactly. Press P to pin the current frame.
 
 **Surface (right rail).**
@@ -101,6 +103,7 @@ Sliders: drag the track, or click the value to type one (↑ ↓ step it). The ?
 - `src/state/`: the document is plain JSON (`doc.ts`); every control is declared once in `sections.ts` or its generator, and that declaration drives the control, its default, and the range Shuffle may use.
 - `src/scene/pattern-glsl.ts`: the pattern function is injected into `MeshPhysicalMaterial` for the live view, and reused by `exporters.ts` to bake textures in UV space, so exports match the viewport.
 - `src/scene/effects/`: a single grade pass does exposure → tone map → grade, so glow and diffusion work on unclipped HDR light first.
+- `src/logo/`: SVG ingestion (per-color extrusion with an inset bevel, holes kept by fill rule), placement, and the keep-out that clears generated forms around the logo using a signed distance field of its outline (`src/lib/sdf.ts`). `src/scene/effects/BrandFaceEffect.ts` redraws the face in exact color after the grade.
 - `src/scene/motion.ts`: the loop clock. Animated parts register an `update(t)`; the live view drives them from the render clock and `loopVideo.ts` steps them frame by frame, encoding with [Mediabunny](https://mediabunny.dev/) (the encoder Toolcraft uses).
 
 See [BACKLOG.md](BACKLOG.md) for what's next and [docs/DESIGN.md](docs/DESIGN.md) for the design intent behind the interface.

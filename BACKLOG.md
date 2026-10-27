@@ -4,7 +4,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Next up
 
-- **Your logo as the central element** of any scene, working across seeds, looks and aspects. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
+- **Logo, phase 2.** The logo itself is in (see README). Next: a per-seed check that skips seeds where forms crowd the logo, safe-area guides, the ripple easing off near the logo, keep-out that follows the camera live while orbiting or on turntable, and a wallpaper-pack export (one logo, several looks and aspects in one go). Then the expressive integrations: ribbons that weave through counters, cloth draped over the mark, cut-ins. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
 
 ## Make it feel more like Spline
 
