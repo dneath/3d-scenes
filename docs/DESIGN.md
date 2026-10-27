@@ -6,12 +6,12 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 
 - **Who:** a brand or visual designer at a desk with a large monitor and Blender or Cinema 4D open in the next window. They flip through seeds the way you scan a contact sheet, hunting for one frame worth keeping. Exploratory, a little impatient, and looking for a happy accident they can then take control of.
 - **What:** find a composition (pick a look → reseed → orbit), push its surface, light and lens until it matches a mood, then leave with a 4K PNG or a GLB that opens on the same framing in their 3D app.
-- **Feel:** a darkroom console under one tungsten work lamp. Quiet and precise, with nothing competing with the image, and every label readable at arm's length.
+- **Feel:** a darkroom console under one ember work lamp, on a black page. Quiet and precise, with nothing competing with the image, and every label readable at arm's length.
 
 ## 2. Domain
 
 - **Concepts from the photo studio:** seed, cyclorama (cyc wall), key, rim and fill lights, softboxes and strip lights, gels, contact sheet, registration and crop marks, the graduated scale on a lens ring, film grain, diffusion filters, turntable.
-- **Color world.** The panels use the Toolcraft runtime's dark neutrals, where every border and input edge is the foreground mixed down by the component. Seedform adds one warm color and the stage tones:
+- **Color world.** The panels use the Toolcraft runtime's dark neutrals, where every border and input edge is the foreground mixed down by the component. Seedbed adds one warm color and the stage tones:
 
 | Token | Value | Taken from |
 | --- | --- | --- |
@@ -19,11 +19,12 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 | `--popover` (panels) | `oklch(0.205 0 0)` | console panel |
 | stage | `oklch(0.17 0 0)` with a dot grid | the cutting mat under a print |
 | `--foreground` | `oklch(0.985 0 0)` | paper white |
-| `--tungsten` (also `--link`, `--accent`) | `#f0a85a` | tungsten work lamp |
+| `--ember` (also `--link`) | `#e87035` | the orange of Daniel Neath's portfolio (orange-6); 5.4:1 on the panels |
+| `--ember-deep` (also `--accent`) | `#ba4a00` | filled selections under white text (5.2:1) |
 
-- **Signature element: tungsten marks what is live.** The seed digits and the needle on the seed scale, the selected look and generator, the on state of every switch, the active tab and segment, a locked section's padlock, the selected gradient stop, and the frame numbers on the contact sheet. The artboard keeps its registration corners and edge rulers.
+- **Signature element: ember marks what is live.** The seed digits and the needle on the seed scale, the selected look and generator, the on state of every switch, the active tab and segment, a locked section's padlock, the selected gradient stop, and the frame numbers on the contact sheet. The artboard keeps its registration corners and edge rulers.
 - **Defaults rejected:**
-  1. The kit's blue link and accent colors. Instead: tungsten, so the only warm marks on screen are the ones you can act on.
+  1. The kit's blue link and accent colors. Instead: ember, so the only warm marks on screen are the ones you can act on.
   2. Inter at 11–12px with labels at 60% opacity. Instead: Instrument Sans for labels and JetBrains Mono for readouts, one size step larger (12, 13 and 14px), with labels at 86%.
   3. Frosted, translucent floating panels over the canvas. Instead: opaque panels docked beside the stage, so the artboard is never seen through glass.
   4. An empty canvas on first load. Instead: the app opens on a finished look derived from a reference wallpaper.
@@ -34,7 +35,7 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 - **Swap test:** with the kit's blue accent, the console could be any SaaS settings page. With frosted panels over the canvas, the backdrop colors would bleed into the controls and compete with the image.
 - **Squint test:** the artboard is the largest and brightest shape. The panels recede into the drape. The only warm marks are the seed, active states and switches. The near-white Shuffle button is the one light control.
 - **Signature test:** seed digits and needle, selected look and generator rows, switches, active tabs and segments, locked padlocks, gradient stops, and contact-sheet numbers. That is more than five distinct places.
-- **Token test:** the kit's roles (`--background`, `--popover`, `--link`) are kept so its components work unchanged. Seedform's own tokens are named for the studio (`--tungsten`, `--drape`, `--ink`).
+- **Token test:** the kit's roles (`--background`, `--popover`, `--link`) are kept so its components work unchanged. Seedbed's own tokens are named for the studio (`--ember`, `--drape`, `--ink`).
 
 ## 4. Variance
 

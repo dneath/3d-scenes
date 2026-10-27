@@ -32,11 +32,14 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Output
 
+- **Web embed, phase 2.** Optional bloom and grade in the embed (an EffectComposer pass matched to the app's settings), a poster image for slow connections, scroll-linked playback, and a React wrapper package.
+- **Blender kit, phase 2.** Rebuild procedural patterns as shader nodes instead of baked textures; map the backdrop gradient onto a camera-facing plane; add a Cinema 4D Python setup script alongside the Blender one.
+
 - **Path-traced final render** (three-gpu-pathtracer) for print-quality stills with real caustics and soft GI.
 - **Wallpaper pack export**: desktop, ultrawide, tablet and phone in one click, each with its own framing.
 - **Animation, next steps**: render loops offline frame by frame at export resolution (WebCodecs + MP4), seed-to-seed morphs, and moving shadows that follow the ripple.
 - **FBX export** (assimp WASM), Draco/Meshopt compression, unit-scale and Y/Z-up options, merge-by-material.
-- **Blender add-on** that rebuilds Seedform materials (including procedural patterns) as node trees instead of baked textures.
+- **Blender add-on** that rebuilds Seedbed materials (including procedural patterns) as node trees instead of baked textures.
 - **LUT (.cube) import**, a curves editor, and halation tint for diffusion.
 
 ## Exploration and workflow

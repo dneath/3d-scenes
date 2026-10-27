@@ -1,8 +1,10 @@
-# Seedform
+# Seedbed
 
-A browser tool for generating abstract 3D scenes from a seed, styling them, and taking them into Blender, Cinema 4D or Maya.
+<img src="public/seedbed-mark.svg" width="48" height="48" alt="" align="right">
 
-Pick a shape generator, step through seeds or hit Shuffle until a composition lands, then tune its material, pattern, lighting, backdrop and lens. Export a wallpaper-sized PNG, or a 3D file that opens on the same camera in your DCC app. The visual targets are the [microsoft.design wallpapers](https://microsoft.design/wallpapers/): folded ribbons, translucent wave sheets, glass, pastel still lifes and dreamy landscapes. The interface is built from the [Toolcraft](https://toolcraft.sh/) UI kit.
+A browser tool that grows abstract 3D scenes from a seed: generate, style, animate, then take them into Blender, Cinema 4D, Maya or a website.
+
+Pick a shape generator, step through seeds or hit Shuffle until a composition lands, then tune its material, pattern, lighting, backdrop, lens and motion. Add your logo as the centerpiece. Export a wallpaper-sized PNG, a seamless loop video, an animated 3D file with a Blender setup kit, or a web embed with a pointer-following camera. The visual targets are the [microsoft.design wallpapers](https://microsoft.design/wallpapers/): folded ribbons, translucent wave sheets, glass, pastel still lifes and dreamy landscapes. The interface is built from the [Toolcraft](https://toolcraft.sh/) UI kit.
 
 ![Bloom Fold, the default look](docs/cover.png)
 
@@ -18,25 +20,29 @@ Other scripts:
 | Script | What it does |
 | --- | --- |
 | `npm run build` | Typecheck + production build into `dist/` |
-| `npm run build:artifact` | Single self-contained HTML page in `dist-artifact/seedform.html` |
+| `npm run build:artifact` | Single self-contained HTML page in `dist-artifact/seedbed.html` |
+| `node scripts/render-look-previews.cjs` | Re-renders the Starting looks previews (needs `npm run dev` running and Playwright) |
 | `npm test` | Unit tests (generators are deterministic, docs merge safely, shuffle respects locks) |
 | `npm run typecheck` | TypeScript only |
 
 Needs a browser with WebGL 2.
 
-## What's in the first draft
+## What's in it
 
-**Starting looks.** Twelve tuned scenes, each after a wallpaper: Bloom Fold, Ember, Noir Edge, Prism Sheets, Silk Drift, Halo Glass, Dune Orb, Dusk Lake, Opaline, Fluent Float, Plinth Study and Meadow Loop. Pick one, then change anything. Each comes with its own subtle motion loop.
+**Starting looks.** Eighteen tuned scenes, each shown with a small render: Bloom Fold, Ember, Noir Edge, Prism Sheets, Silk Drift, Halo Glass, Dune Orb, Dusk Lake, Opaline, Fluent Float, Plinth Study, Meadow Loop, Coral Podium, Arch Gallery, Contour Tide, Strata Glass, Silver Slats and Glass Cell. Pick one, then change anything. Each comes with its own subtle motion loop, and your logo carries over between them.
 
-**Shapes (left rail).** Seven seeded generators, each with its own controls:
+**Shapes (left rail).** Ten seeded generators, each with its own controls:
 
 | Generator | Builds | After |
 | --- | --- | --- |
-| Folds | Stacked ribbons swept along one curve, fanned and staggered layer by layer | Windows 11 Bloom, Luminous Flow, Insider 12th |
+| Folds | Stacked ribbons swept along one curve, fanned and staggered layer by layer; with many narrow layers and a Louver tilt, a slatted metal wave | Windows 11 Bloom, Luminous Flow, Insider 12th |
 | Silk | A thin length of cloth flowing along a curve, gathered so its folds deepen, fork and fade, billowing and turning over; or layered wave sheets | Windows 11 light theme, Immersive Hues, Halo Drift |
-| Fluid | Noise-displaced blobs that can press into each other | Fluid Textures, Opaline |
+| Fluid | Noise-displaced blobs that can press into each other, optionally around a smooth core with a glass skin, like a cell | Fluid Textures, Opaline, glass cell loops |
 | Still Life | 21 shapes (arches, doorways, stairs, quarter rounds, urchins, wire cubes, faceted solids and more) on an isometric plinth, in a Fluent-style cluster, piled, floating, towered or in a grid | Fluent illustration, Geometric Tales, isometric studies |
+| Stage | Product-display sets. Podium: stacked floating discs, arch slabs, a glass panel, a gold wire frame, gold spheres and a glass bubble. Gallery: offset stairs inside a thin glass arch, a niche wall, spheres from the back wall to the lens | Podium and arch-and-stairs renders |
+| Strata | Rounded glass blocks holding parallel wavy bands of color | Layered glass blocks |
 | Horizon | Rolling hills, dunes or peaks in layers, an orb or moon that can settle into the ground, and still water that mirrors the sky | Shifting Horizons, Fluid Textures dunes |
+| Terraces | A field of peaks and pits cut into rounded contour steps | Topographic terrace renders |
 | Sweeps | Tubes along seeded splines: round, ribbed, flat or square sections, open or looped | Hues of Nature, the Clippy ribbon |
 | Your file | Your SVG extruded and beveled, or your GLB/glTF/OBJ/STL/PLY/FBX model, arranged single, stacked, radial, scattered or in a grid | |
 
@@ -46,13 +52,13 @@ Needs a browser with WebGL 2.
 
 **My looks.** Name the current scene and press Save to keep it in the left rail, with a thumbnail. Open, update, rename or delete saved looks any time. They stay in this browser on this device; Export → Look writes a file you can move elsewhere.
 
-**Logo.** Turn on Logo (left rail) and add your SVG to make it the scene's centerpiece. It sits at the center of the frame, facing the camera, at a set share of the frame's short side, so it looks the same on every seed, look, aspect and motion loop, and it carries over when you switch looks. The face always keeps the file's exact colors (it's laid over the image after the grade); choose Flat, Extruded, Light (a glow drawn from the logo's outline) or Glass for the rest, or recolor it from the palette. Generated forms make room: ribbons, cloth and blobs pass behind it, hills part in a valley under it, and still-life pieces move aside. Still Life's hero and the Horizon orb step back while a logo is on. The SVG is saved with the look; strokes need outlining first.
+**Logo.** Turn on Logo (left rail) and add your SVG to make it the scene's centerpiece. It sits at the center of the frame, facing the camera, at a set share of the frame's short side, so it looks the same on every seed, look, aspect and motion loop, and it carries over when you switch looks. The face always keeps the file's exact colors (it's laid over the image after the grade); choose Flat, Extruded, Light (a glow drawn from the logo's outline) or Glass for the rest, or recolor it from the palette. Generated forms make room: ribbons, cloth and blobs pass behind it, hills part in a valley under it, and still-life pieces move aside. Still Life's hero and the Horizon orb step back while a logo is on. With Motion on, the logo hovers: it rises and settles once per loop with a slight tilt (Logo → Hover). The SVG is saved with the look; strokes need outlining first.
 
 **Contact sheet.** Every seed, shuffle and look you try is photographed under the artboard. Click a frame to go back to it exactly. Press P to pin the current frame.
 
 **Surface (right rail).**
 - Palette: up to 8 colors, 16 reference palettes sampled from the wallpapers. Colors can cycle, scatter, blend in sequence, run along each surface, sweep across space on any axis, or shade each object top to bottom like a Fluent illustration.
-- Material: finishes (matte, satin, silk, gloss, glass, frosted, metal, pearl, velvet, neon) as starting points, with roughness, clearcoat, transmission, thickness, IOR, dispersion, iridescence, sheen, anisotropy and self-glow all editable. Edge glow lights the rims (fire, neon, glass). Edge light draws a fine bright line along the rounded edges of Folds ribbons, as in the Noir reference. An accent finish gives the hero object, and a share of the rest, a second material.
+- Material: finishes (matte, satin, silk, gloss, glass, frosted, metal, pearl, velvet, neon) as starting points, with roughness, clearcoat, transmission, thickness, IOR, dispersion, iridescence, sheen, anisotropy and self-glow all editable. Edge glow lights the rims (fire, neon, glass). Edge light draws a fine bright line along the rounded edges of Folds ribbons, as in the Noir reference. An accent finish gives the hero object, and a share of the rest, a second material. Some pieces have a finish by design: Stage bubbles and panels, Strata casings and Fluid skins are glass (Glass frost sets how clear), and Stage's gold spheres and wire frame always take the accent.
 - Pattern: stripes, dots, grid, checker, waves, rings, diamonds, hatch, mottle. Frequency, angle, weight and softness set the pattern itself. It can print color, emboss (relief), shift gloss, glow, or cut through the surface. Coverage decides what share of objects carry it. Accent objects stay plain.
 - Fuzz: grows velvet, moss, grass or fur on the surface with length, density, clumping, droop, flow (combing every strand one way), tip color and speckle, optionally only where the pattern prints. It shows in the viewport and in PNGs; 3D files keep the bare surface.
 
@@ -60,22 +66,24 @@ Needs a browser with WebGL 2.
 
 **World.** Backdrop as solid, gradient (linear, radial, angular or diamond, OKLab-blended stops), aurora color fields, your image (blur, brightness), the studio rig itself, or transparent. Fog that matches the backdrop automatically. Stage: floor, seamless cyclorama, or shadow-only. Particles: dust, embers, glass droplets, confetti.
 
-**Motion.** A subtle, seamless loop (4–30 s): a ripple traveling through ribbons, cloth and blobs, objects floating on their own rhythm, a slow drift of the whole composition, wind through grass and particles, and patterns sliding along the surface. Every movement completes a whole number of cycles per loop, so the loop has no seam. Export → Save loop video renders one loop as MP4.
+**Motion.** A subtle, seamless loop (4–30 s): a ripple traveling through ribbons, cloth and blobs, a wobble that makes closed forms breathe like a membrane, objects floating on their own rhythm, a slow drift of the whole composition, the logo's hover, wind through grass and particles, and patterns sliding along the surface. Every movement completes a whole number of cycles per loop, so the loop has no seam. Export → Save loop video renders one loop as MP4; 3D files and the web embed carry it too.
 
 **Lens.** Frame aspect (16:9 to 9:16), perspective or isometric camera, focal length, turntable. Tone mapping (Neutral keeps picked colors closest; AgX and ACES roll off like film), exposure, glow (bloom), diffusion (soft-focus mist), depth of field, fringe, vignette and grain. Grade: contrast, saturation, temperature, tint, hue, shadows, highlights, fade and split toning.
 
 **Export.**
 - PNG at HD, QHD, 4K, 5K or 1080 social sizes in the frame's aspect, optionally with a transparent background.
-- 3D: **GLB** (recommended), glTF, USDZ, OBJ, STL. GLB, glTF and USDZ keep PBR materials and include the camera so your DCC app opens on the same framing. Procedural patterns are baked into UV textures (1K–4K) so they survive the trip. Lights, stage and particles are optional. Fuzz, dust and embers are preview-only.
+- 3D: **GLB** (recommended), glTF, USDZ, OBJ, STL. GLB, glTF and USDZ keep PBR materials (glass, clearcoat, sheen, iridescence) and include the camera and lights so your DCC app opens on the same framing and light. Procedural patterns are baked into UV textures (1K–4K) so they survive the trip. GLB and glTF also carry the **motion loop**: moving objects and the logo's hover as keyframes, ripple and wobble as shape keys (6, 12 or 24 per loop), with the last key repeating the first. Fuzz, dust and embers are preview-only.
+- **Blender kit** (on by default for GLB): a .zip with the animated GLB, the studio light as an equirectangular HDR, a README for Cinema 4D and Maya, and `open_in_blender.py`, which imports the scene and sets the frame rate and loop range, the camera, an HDR world that shows your backdrop color to the camera, matching color management, and Cycles modifiers so every curve repeats.
+- **Web embed**: a .zip with the GLB, the HDR and `seedbed-scene.js`, a `<seedbed-scene>` custom element (three.js) that plays the loop and eases the camera toward the pointer (Off, Subtle, Medium, Strong). It pauses off screen, honors reduced motion, and has a `load` event. `preview.html` opens with a double-click; `README.md` has copy-paste snippets for HTML and React. The element's source lives in `src/embed/`.
 - Loop: one motion loop as an MP4 (H.264) video at 720p to 4K and 24, 30 or 60 fps. Frames are rendered one by one on the loop clock, so the loop is exact and smooth however fast the GPU is. Needs a browser with WebCodecs (Chrome, Edge, Safari 17+).
 - Look: every setting (except imported files) as JSON. Drop it back on the canvas to reopen it.
 
 ### Opening exports in DCC apps
 
-- **Blender**: File → Import → glTF 2.0 (.glb/.gltf). Materials land as Principled BSDF, the camera as a scene camera.
-- **Cinema 4D 2023+**: File → Merge/Open the .glb directly. Older versions: use the OBJ or USDZ.
-- **Maya**: enable the USD plug-in and import the .usdz, or use a glTF importer plug-in for .glb.
-- When Seedform runs as a claude.ai artifact, the viewer's download prompt only allows certain extensions, so 3D files arrive inside a .zip there. Run it locally to get the raw files.
+- **Blender**: use the Blender kit and run `open_in_blender.py` from the Scripting workspace. Or File → Import → glTF 2.0 after setting the scene frame rate. Materials land as Principled BSDF, shape keys and keyframes as actions. Cycles renders glass and frost most faithfully.
+- **Cinema 4D 2023+**: File → Merge/Open the .glb directly; shape keys arrive as Pose Morph tags. Older versions: use the OBJ or USDZ.
+- **Maya**: enable the USD plug-in and import the .usdz, or use a glTF importer plug-in for .glb (or bring the GLB through Blender and export FBX).
+- When Seedbed runs as a claude.ai artifact, the viewer's download prompt only allows certain extensions, so 3D files arrive inside a .zip there. Run it locally to get the raw files.
 
 ## Keyboard
 
@@ -103,6 +111,7 @@ Sliders: drag the track, or click the value to type one (↑ ↓ step it). The ?
 - `src/state/`: the document is plain JSON (`doc.ts`); every control is declared once in `sections.ts` or its generator, and that declaration drives the control, its default, and the range Shuffle may use.
 - `src/scene/pattern-glsl.ts`: the pattern function is injected into `MeshPhysicalMaterial` for the live view, and reused by `exporters.ts` to bake textures in UV space, so exports match the viewport.
 - `src/scene/effects/`: a single grade pass does exposure → tone map → grade, so glow and diffusion work on unclipped HDR light first.
+- `src/scene/loopExport.ts` bakes the loop for 3D files (keyframes sampled from the live scene, shape keys from a CPU twin of the motion shader); `envExport.ts` unwraps the studio cube into an HDR; `handoff.ts` packs the Blender kit and the web embed; `src/embed/seedbed-scene.js` is the embed's runtime, shipped as-is.
 - `src/logo/`: SVG ingestion (per-color extrusion with an inset bevel, holes kept by fill rule), placement, and the keep-out that clears generated forms around the logo using a signed distance field of its outline (`src/lib/sdf.ts`). `src/scene/effects/BrandFaceEffect.ts` redraws the face in exact color after the grade.
 - `src/scene/motion.ts`: the loop clock. Animated parts register an `update(t)`; the live view drives them from the render clock and `loopVideo.ts` steps them frame by frame, encoding with [Mediabunny](https://mediabunny.dev/) (the encoder Toolcraft uses).
 
