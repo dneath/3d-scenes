@@ -121,7 +121,12 @@ export const MATERIAL: ParamDef[] = [
   range('glassFrost', 'Glass frost', 0, 1, 0.45, {
     step: 0.01,
     rand: [0, 0.8],
-    hint: 'For pieces that are glass by design: Stage bubbles and panels, Strata casings, Fluid membranes. 0 is clear glass.',
+    hint: 'For pieces that are glass by design: Stage arches and panels, Strata casings, Fluid membranes. 0 is clear glass. Bubbles stay clear.',
+  }),
+  range('glassTint', 'Glass tint', 0, 1, 0.25, {
+    step: 0.01,
+    rand: [0.1, 0.7],
+    hint: 'How much of its palette color glass keeps. Low is clear glass with a hint of color; high is colored acrylic.',
   }),
   range('opacity', 'Opacity', 0.05, 1, 1, { step: 0.01, rand: false }),
   toggle('flat', 'Faceted', false, { rand: 0.05 }),
@@ -155,6 +160,17 @@ export const PATTERN: ParamDef[] = [
     rand: [0.4, 1],
     hint: 'Share of objects that carry the pattern. The seed decides which.',
   }),
+  select(
+    'on',
+    'On',
+    [
+      ['all', 'All pieces'],
+      ['solid', 'Solid pieces'],
+      ['glass', 'Glass pieces'],
+    ],
+    'all',
+    { display: 'segmented', when: patterned, rand: false, hint: 'Which pieces may carry the pattern: everything, everything but glass, or only glass (ribbed casings, dotted membranes).' },
+  ),
   select(
     'inkFrom',
     'Ink',

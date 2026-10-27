@@ -4,6 +4,9 @@ import type { ImportedAssets } from '../state/assets';
 
 export type Vec3 = [number, number, number];
 
+export type GlassRole = 'glass' | 'clear' | 'shell' | 'gel';
+export const GLASS_ROLES: readonly GlassRole[] = ['glass', 'clear', 'shell', 'gel'];
+
 export type GenItem = {
   geometry: BufferGeometry;
   position?: Vec3;
@@ -28,11 +31,14 @@ export type GenItem = {
   /** Solid pieces that must keep their shape: a logo moves them aside rather than denting them. */
   rigid?: boolean;
   /**
-   * A finish the piece has by design. Glass pieces (bubbles, panels, casings, membranes) take
-   * Material → Glass frost whatever the main finish is; accent pieces (gold spheres, wire frames)
-   * always take the accent finish.
+   * A finish the piece has by design, whatever the main finish is:
+   * - glass: frosted or clear by Material → Glass frost, tinted by Glass tint (panels, arches, membranes)
+   * - clear: always clear, thin-walled glass with a soap-film sheen (bubbles, glass outlines)
+   * - shell: a thin transparent case you see colored pieces through (Strata casings)
+   * - gel: translucent colored glass whose color deepens with thickness (Strata bands)
+   * - accent: always the accent finish (gold spheres, wire frames)
    */
-  finish?: 'glass' | 'accent';
+  finish?: GlassRole | 'accent';
   /** Pieces with the same group move together when a logo needs room (a casing and its contents). */
   group?: number;
   name?: string;

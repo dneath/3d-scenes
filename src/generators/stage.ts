@@ -216,39 +216,47 @@ function podium(v: Values, rng: Rng, logo: boolean): GenItem[] {
     });
   }
 
-  // Arch slabs behind, spread across the podium; the second one is glass.
-  const xs = Array.from({ length: arches }, (_, i) => (arches > 1 ? -1 + (2 * i) / (arches - 1) : 0) * R0 * 0.55 + rng.range(-0.25, 0.25) * S);
-  xs.forEach((x, i) => {
-    const w = S * rng.range(1.6, 2.3);
-    const h = S * rng.range(3.1, 4.3) * (i % 2 === 0 ? 1 : 0.82);
+  // The reference stacks its pieces in clear depth planes: a tall solid arch at the back,
+  // a frosted one a little forward and to the side, a milky panel in front overlapping the
+  // first, a gold frame crossing the second, and a clear bubble ahead of center. Palette
+  // positions are fixed per piece: arches take the middle, the panel the light end, gold the last.
+  const slots = [
+    { x: -0.8, z: -0.78, h: 3.7, w: 2.2, glass: false, t: 0.25 },
+    { x: 0.75, z: -0.5, h: 3.0, w: 1.9, glass: true, t: 0.5 },
+    { x: -2.1, z: -1.05, h: 2.6, w: 1.6, glass: false, t: 0.3 },
+    { x: 2.15, z: -0.98, h: 3.3, w: 1.7, glass: false, t: 0.35 },
+  ];
+  slots.slice(0, arches).forEach((a, i) => {
+    const w = S * a.w * rng.range(0.92, 1.08);
+    const h = S * a.h * rng.range(0.92, 1.08);
     const d = 0.22 * S;
     items.push({
       geometry: tablet(w, h, d, d * 0.3),
-      position: [x, 0, -R0 * rng.range(0.35, 0.6) - i * 0.25 * S],
-      rotation: [0, rng.range(-10, 10) * DEG, 0],
-      t: 0.35 + 0.18 * i,
+      position: [(a.x + rng.range(-0.15, 0.15)) * S, 0, a.z * R0 + rng.range(-0.1, 0.1) * S],
+      rotation: [0, rng.range(-8, 8) * DEG, 0],
+      t: a.t,
       index: index++,
       uvAspect: w / h,
       castShadow: true,
-      finish: i === 1 ? 'glass' : undefined,
-      name: i === 1 ? 'Glass arch' : `Arch ${i + 1}`,
+      finish: a.glass ? 'glass' : undefined,
+      name: a.glass ? 'Glass arch' : `Arch ${i + 1}`,
     });
   });
 
   if (bool(v, 'panel')) {
-    const pw = 2.4 * S;
-    const ph = 1.8 * S;
+    const pw = 2.3 * S;
+    const ph = 1.7 * S;
     const corners: [number, number][] = [
-      [-pw / 2, -ph * rng.range(0.35, 0.5)],
+      [-pw / 2, -ph * rng.range(0.38, 0.5)],
       [pw / 2, -ph / 2],
-      [pw * rng.range(0.38, 0.5), ph / 2],
-      [-pw * rng.range(0.4, 0.5), ph * rng.range(0.15, 0.35)],
+      [pw * rng.range(0.4, 0.5), ph / 2],
+      [-pw * rng.range(0.42, 0.5), ph * rng.range(0.18, 0.35)],
     ];
     items.push({
-      geometry: roundedPanel(corners, 0.18 * S, 0.05 * S),
-      position: [-0.95 * S, top + 1.15 * S, 0.1 * S],
-      rotation: [rng.range(-8, 8) * DEG, rng.range(15, 30) * DEG, rng.range(-26, -12) * DEG],
-      t: 0.6,
+      geometry: roundedPanel(corners, 0.2 * S, 0.05 * S),
+      position: [-0.7 * S, top + 0.95 * S, -0.08 * R0],
+      rotation: [rng.range(-6, 6) * DEG, rng.range(14, 24) * DEG, rng.range(-24, -14) * DEG],
+      t: 0.75,
       index: index++,
       uvAspect: pw / ph,
       castShadow: true,
@@ -259,9 +267,9 @@ function podium(v: Values, rng: Rng, logo: boolean): GenItem[] {
 
   if (bool(v, 'frame')) {
     items.push({
-      geometry: wireFrame(1.35 * S, 1.95 * S, 0.12 * S, 0.028 * S),
-      position: [1.45 * S, top + 1.5 * S, -0.35 * S],
-      rotation: [rng.range(-10, 10) * DEG, rng.range(-35, -15) * DEG, rng.range(6, 16) * DEG],
+      geometry: wireFrame(1.3 * S, 1.9 * S, 0.12 * S, 0.026 * S),
+      position: [1.3 * S, top + 1.35 * S, -0.18 * R0],
+      rotation: [rng.range(-8, 8) * DEG, rng.range(-30, -18) * DEG, rng.range(8, 16) * DEG],
       t: 1,
       index: index++,
       uvAspect: 40,
@@ -271,7 +279,7 @@ function podium(v: Values, rng: Rng, logo: boolean): GenItem[] {
     });
   }
 
-  // Gold spheres float around the upper half; the glass bubble sits just in front of center.
+  // Gold spheres: one by the solid arch at mid height, one high on the right, then any extras.
   const placed: { c: Vector3; r: number }[] = [];
   const sphere = (c: Vector3, r: number, finish: GenItem['finish'], name: string, t: number) => {
     placed.push({ c, r });
@@ -279,18 +287,21 @@ function podium(v: Values, rng: Rng, logo: boolean): GenItem[] {
   };
   if (bool(v, 'bubble')) {
     // With a logo at center, the bubble moves off to the side.
-    const c = new Vector3((logo ? 1.6 : 0.55) * S, top + (logo ? 0.6 : 1.25) * S, 0.75 * S);
-    sphere(c, 0.45 * S, 'glass', 'Glass bubble', 0.7);
+    const c = new Vector3((logo ? 1.7 : 0.4) * S, top + (logo ? 0.55 : 0.95) * S, 0.3 * R0);
+    sphere(c, 0.42 * S, 'clear', 'Glass bubble', 0.75);
   }
+  const fixed = [new Vector3(-1.85, 2.0, -0.15), new Vector3(1.8, 3.2, -0.3)];
   for (let i = 0; i < spheres; i++) {
-    const r = S * rng.range(0.16, 0.3);
+    const r = S * (i < 2 ? [0.23, 0.29][i] : rng.range(0.14, 0.26));
     let c = new Vector3();
-    for (let a = 0; a < 200; a++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      c = new Vector3(side * rng.range(1.2, 2.7) * S, top + rng.range(0.8, 3.6) * S, rng.range(-0.8, 0.9) * S);
-      if (placed.every((p) => p.c.distanceTo(c) > (p.r + r) * 1.6)) break;
-    }
-    sphere(c, r, 'accent', `Sphere ${i + 1}`, 0.9);
+    if (i < fixed.length) c.set((fixed[i].x + rng.range(-0.2, 0.2)) * S, top + (fixed[i].y + rng.range(-0.25, 0.25)) * S, fixed[i].z * R0);
+    else
+      for (let a = 0; a < 200; a++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        c = new Vector3(side * rng.range(1.2, 2.6) * S, top + rng.range(0.6, 3.4) * S, rng.range(-0.8, 0.8) * S);
+        if (placed.every((p) => p.c.distanceTo(c) > (p.r + r) * 1.6)) break;
+      }
+    sphere(c, r, 'accent', `Gold sphere ${i + 1}`, 1);
   }
 
   // Sit the set so the frame's center falls a little above the upper disc; a logo hovers higher over it.
@@ -342,40 +353,55 @@ function gallery(v: Values, rng: Rng, logo: boolean): GenItem[] {
   const archW = 4.4 * S;
   const archH = Math.max(5.2 * S, stepsTop + archW * 0.75);
   items.push({
-    geometry: archBand(archW, archH, 0.07 * S, 0.06 * S),
+    geometry: archBand(archW, archH, 0.1 * S, 0.11 * S),
     position: [dir * 0.15 * S, 0, 0.75 * S],
     t: 0.3,
     index: index++,
     uvAspect: 30,
     castShadow: true,
-    finish: 'glass',
+    finish: 'clear',
     name: 'Glass arch',
   });
 
-  // Spheres: some resting on the floor by the stairs, some floating, some close to the lens.
+  // Spheres at clearly separated depths, as in the reference: a small one on the top step, one
+  // on the floor by the stairs, a large one right by the lens (depth of field melts it), one
+  // floating behind the arch, a small one low near the lens; extras scatter. Palette
+  // positions per slot (sevenths of the palette) keep their colors distinct.
   const placed: { c: Vector3; r: number }[] = [];
-  const nearCount = Math.round(spheres * near * 0.6);
+  const topStep = Math.max(0, steps - 1);
+  const reach = 1.5 + near * 3.3;
+  const slots: { c: Vector3; r: number; t: number; accent: boolean }[] = [
+    { c: new Vector3(dir * (0.55 - 0.48 * topStep) * S + dir * 0.3 * S, stepsTop + 0.17 * S, -0.25 * topStep * S), r: 0.17 * S, t: 5 / 6, accent: false },
+    { c: new Vector3(dir * 1.65 * S, 0.45 * S, 1.15 * S), r: 0.45 * S, t: 3 / 6, accent: true },
+    { c: new Vector3(-dir * 3.2 * S, 1.3 * S, reach * S), r: 0.7 * S, t: 1, accent: true },
+    { c: new Vector3(dir * 2.5 * S, 3.5 * S, -1.3 * S), r: 0.5 * S, t: 4 / 6, accent: false },
+    { c: new Vector3(-dir * 2.3 * S, 0.24 * S, (reach - 0.9) * S), r: 0.22 * S, t: 4 / 6, accent: false },
+  ];
   for (let i = 0; i < spheres; i++) {
-    const isNear = i < nearCount;
-    const r = S * (isNear ? rng.range(0.4, 0.75) : rng.range(0.14, 0.5));
-    let c = new Vector3();
-    for (let a = 0; a < 200; a++) {
-      if (isNear) c = new Vector3(rng.sign() * rng.range(2.6, 4.2) * S, rng.range(0.6, 2.6) * S, rng.range(3, 5.5) * S);
-      else if (rng.chance(0.5)) c = new Vector3(rng.range(-2.6, 2.8) * S, r, rng.range(0.2, 2.2) * S);
-      else c = new Vector3(rng.range(-2.4, 2.4) * S, rng.range(2.2, 4.2) * S, rng.range(-2.4, -0.6) * S);
-      // Keep the middle of the frame open when a logo takes it.
-      const clearOfLogo = !logo || Math.abs(c.x) > 1.4 * S || c.y < stepsTop;
-      if (clearOfLogo && placed.every((p) => p.c.distanceTo(c) > (p.r + r) * 1.3)) break;
+    let slot = slots[i];
+    if (!slot) {
+      const r = S * rng.range(0.14, 0.4);
+      let c = new Vector3();
+      for (let a = 0; a < 200; a++) {
+        c = rng.chance(0.5) ? new Vector3(rng.range(-2.6, 2.8) * S, r, rng.range(0.2, 2.2) * S) : new Vector3(rng.range(-2.4, 2.4) * S, rng.range(2.2, 4.2) * S, rng.range(-2.4, -0.6) * S);
+        if (placed.every((p) => p.c.distanceTo(c) > (p.r + r) * 1.3)) break;
+      }
+      slot = { c, r, t: rng.pick([3 / 6, 4 / 6, 5 / 6, 1]), accent: rng.chance(0.5) };
+    } else {
+      slot.c.x += rng.range(-0.2, 0.2) * S;
+      slot.c.z += rng.range(-0.2, 0.2) * S;
     }
-    placed.push({ c, r });
+    // Keep the middle of the frame open when a logo takes it.
+    if (logo && Math.abs(slot.c.x) < 1.4 * S && slot.c.y > stepsTop) slot.c.x += Math.sign(slot.c.x || dir) * 1.6 * S;
+    placed.push({ c: slot.c, r: slot.r });
     items.push({
-      geometry: new SphereGeometry(r, 64, 48),
-      position: [c.x, c.y, c.z],
-      t: 0.55 + 0.45 * (spheres > 1 ? i / (spheres - 1) : 1),
+      geometry: new SphereGeometry(slot.r, 64, 48),
+      position: [slot.c.x, slot.c.y, slot.c.z],
+      t: slot.t,
       index: index++,
       uvAspect: 2,
       castShadow: true,
-      finish: i % 2 === 0 ? 'accent' : undefined,
+      finish: slot.accent ? 'accent' : undefined,
       name: `Sphere ${i + 1}`,
     });
   }
@@ -387,7 +413,7 @@ function gallery(v: Values, rng: Rng, logo: boolean): GenItem[] {
       index: index++,
       uvAspect: 2,
       castShadow: true,
-      finish: 'glass',
+      finish: 'clear',
       name: 'Glass bubble',
     });
   }

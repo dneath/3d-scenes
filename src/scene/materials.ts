@@ -15,6 +15,7 @@ import {
 import { createRng, hashString } from '../lib/rng';
 import { mixHex, samplePalette, type RGB } from '../lib/color';
 import type { GenItem } from '../generators';
+import { GLASS_ROLES, type GlassRole } from '../generators/types';
 import { bool, num, str, type Values } from '../state/params';
 import { MOTION_VERTEX_GLSL, PATTERN_FN_GLSL, PATTERN_INDEX, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 import { FINISHES } from '../state/sections';
@@ -162,6 +163,36 @@ export type ItemPaint = {
 
 const WHITE = new Color(1, 1, 1);
 
+const isGlass = (it: GenItem) => !!it.finish && (GLASS_ROLES as readonly string[]).includes(it.finish);
+
+/** How each glass role carries the palette color: surface whiteness, how much Glass tint pulls it back, and volume depth. */
+const GLASS_TINT: Record<GlassRole, { white: number; tintTakes: number; paleVolume: number; reach: number }> = {
+  glass: { white: 0.75, tintTakes: 0.6, paleVolume: 0.45, reach: 5 },
+  clear: { white: 0.94, tintTakes: 0.3, paleVolume: 0.7, reach: 8 },
+  shell: { white: 0.85, tintTakes: 0.45, paleVolume: 0.5, reach: 6 },
+  gel: { white: 0.2, tintTakes: 0, paleVolume: 0.1, reach: 1.6 },
+};
+
+/** Material values for a glass piece; Glass frost only touches the frosted kind. */
+function glassValues(role: GlassRole, base: Values): Values {
+  const frost = num(base, 'glassFrost', 0.45);
+  switch (role) {
+    case 'glass': {
+      // Frost scatters: rougher, and less transmission so frosted glass turns milky rather than dark;
+      // a strong tint gives it more body, like colored acrylic.
+      const tint = num(base, 'glassTint', 0.25);
+      return { ...base, ...FINISHES.glass, roughness: 0.04 + frost * 0.5, transmission: 1 - frost * 0.35 - tint * 0.25, dispersion: 0.12, thickness: 0.8 + frost };
+    }
+    case 'clear':
+      // A thin wall, like a soap bubble or a blown-glass rod: bright rims, a little film color, almost no body.
+      return { ...base, ...FINISHES.glass, roughness: 0.02, transmission: 1, thickness: 0.12, ior: 1.45, dispersion: 0.2, iridescence: 0.45, filmThickness: 380 };
+    case 'shell':
+      return { ...base, ...FINISHES.glass, roughness: 0.08 + frost * 0.3, transmission: 0, opacity: 0.22 + frost * 0.15, clearcoat: 1, iridescence: 0.3, filmThickness: 460 };
+    case 'gel':
+      return { ...base, ...FINISHES.glass, roughness: 0.18 + frost * 0.2, transmission: 0.88, thickness: 0.7, ior: 1.33, dispersion: 0, clearcoat: 0.6, sheen: 0.3 };
+  }
+}
+
 function pingpong(x: number) {
   const f = ((x % 2) + 2) % 2;
   return f > 1 ? 2 - f : f;
@@ -229,9 +260,11 @@ export function paintItems(
     else if (inkFrom === 'dark') inkHex = mixHex(hex, '#000000', 0.72);
     else inkHex = colors[(idx + 1) % n] ?? '#ffffff';
 
-    const covered = patternOn && hashUnit(seed, it.index) < coverage;
     const plain = it.role === 'water' || it.role === 'orbit';
-    const accent = accentOn && !plain && it.finish !== 'glass' && (it.role === 'hero' || it.finish === 'accent' || hashUnit(seed + 17, it.index) < accentShare);
+    const glassy = isGlass(it);
+    const onPieces = str(pattern, 'on', 'all');
+    const covered = patternOn && hashUnit(seed, it.index) < coverage && (onPieces === 'all' || (onPieces === 'glass') === glassy);
+    const accent = accentOn && !plain && !glassy && (it.role === 'hero' || it.finish === 'accent' || hashUnit(seed + 17, it.index) < accentShare);
     const fuzzHere = fuzzOn && !plain && it.role !== 'hero' && fuzzed < fuzzCount;
     if (fuzzHere) fuzzed++;
     const nextHex = colors[(idx + 1) % n] ?? '#ffffff';
@@ -242,7 +275,7 @@ export function paintItems(
 
     let geometry = it.geometry;
     // Glass pieces stay one pale tint: a gradient through glass reads as dirt, not color.
-    const wantsVertexColors = gradientMode && !it.sourceColor && !plain && it.finish !== 'glass';
+    const wantsVertexColors = gradientMode && !it.sourceColor && !plain && !glassy;
     if (wantsVertexColors) {
       if ((usage.get(geometry) ?? 0) > 1) {
         geometry = geometry.clone();
@@ -349,21 +382,15 @@ export function applySurface(
   seed: number,
 ) {
   const accentFinish = FINISHES[str(base, 'accent', 'none')];
-  const frost = num(base, 'glassFrost', 0.45);
-  const m: Values =
-    item.finish === 'glass'
-      ? // Frost scatters: rougher, and a little less transmission so frosted glass turns milky rather than dark.
-        { ...base, ...FINISHES.glass, roughness: 0.04 + frost * 0.5, transmission: 1 - frost * 0.35, dispersion: 0.12, thickness: 0.8 + frost }
-      : paint.accent && accentFinish
-        ? { ...base, ...accentFinish }
-        : base;
+  const role = isGlass(item) ? (item.finish as GlassRole) : null;
+  const m: Values = role ? glassValues(role, base) : paint.accent && accentFinish ? { ...base, ...accentFinish } : base;
   const transmission = num(m, 'transmission', 0);
   const opacity = num(m, 'opacity', 1);
   const flat = bool(m, 'flat');
   const vertexColors = paint.vertexColors;
   const transparent = opacity < 0.999;
   const cut = bool(pattern, 'cutout') && paint.patterned;
-  const side = item.doubleSided || cut || transparent ? DoubleSide : FrontSide;
+  const side = item.doubleSided || cut || transparent || role === 'clear' ? DoubleSide : FrontSide;
 
   const edged = !!item.geometry.getAttribute('edge');
   if (
@@ -385,18 +412,24 @@ export function applySurface(
   mat.transparent = transparent;
   mat.side = side;
   mat.opacity = opacity;
-  mat.depthWrite = !transparent || opacity > 0.9;
+  // Shells are cases you look into: they never hide what they hold.
+  mat.depthWrite = role === 'shell' ? false : !transparent || opacity > 0.9;
   mat.wireframe = bool(m, 'wireframe');
 
   mat.color.copy(paint.base);
-  if (transmission > 0) {
+  if (role) {
+    // Glass pieces: the palette color lives mostly in the volume, as much as Glass tint asks.
+    const tint = num(base, 'glassTint', 0.25);
+    const g = GLASS_TINT[role];
+    mat.color.lerp(WHITE, g.white - g.tintTakes * tint);
+    mat.attenuationColor.set(mixHex(paint.baseHex, '#ffffff', g.paleVolume * (1 - tint)));
+    mat.attenuationDistance = Math.max(0.2, num(m, 'thickness', 1) * (g.reach - 3 * tint));
+  } else if (transmission > 0) {
     // Glass reads as tinted light, not colored plastic: lift the surface color
-    // toward white and let the palette color tint the volume instead. Glass
-    // pieces tint more lightly still, so they never go muddy over dark backdrops.
-    const glassPiece = item.finish === 'glass';
-    mat.color.lerp(WHITE, glassPiece ? 0.6 : transmission * 0.55);
-    mat.attenuationColor.set(glassPiece ? mixHex(paint.baseHex, '#ffffff', 0.45) : paint.baseHex);
-    mat.attenuationDistance = Math.max(0.4, num(m, 'thickness', 1) * (glassPiece ? 5 : 2.5));
+    // toward white and let the palette color tint the volume instead.
+    mat.color.lerp(WHITE, transmission * 0.55);
+    mat.attenuationColor.set(paint.baseHex);
+    mat.attenuationDistance = Math.max(0.4, num(m, 'thickness', 1) * 2.5);
   } else {
     mat.attenuationDistance = Infinity;
   }

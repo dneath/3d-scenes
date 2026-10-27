@@ -1,16 +1,16 @@
-// Strata: rounded glass blocks holding stacked bands of color that ripple in
-// parallel waves, like layered gel cut into blocks. Each band is a slab whose
-// top and bottom follow the same wave, so bands stay an even thickness; the
-// casing is a glass piece (Material → Glass frost decides how clear).
+// Strata: clear blocks holding stacked bands of colored gel that ripple in
+// parallel waves. Each band is a slab whose top and bottom follow the same
+// wave, so bands stay an even thickness. The case is a thin transparent shell
+// whose top rides the same wave; the bands are gel glass, so light passes
+// through them and their color deepens where they are thick.
 import { BoxGeometry, type BufferGeometry } from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createRng } from '../lib/rng';
 import { bool, num, range, toggle, type Values } from '../state/params';
 import type { GeneratorDef, GenItem, Vec3 } from './types';
 
 /** A wavy band: a segmented box whose footprint is pulled into a rounded rectangle and whose height follows a wave. */
-function band(w: number, h: number, d: number, corner: number, wave: (x: number, z: number) => number): BufferGeometry {
-  const g = new BoxGeometry(w, h, d, 64, 1, 32);
+function band(w: number, h: number, d: number, corner: number, wave: (x: number, z: number) => number, ySegments = 1): BufferGeometry {
+  const g = new BoxGeometry(w, h, d, 64, ySegments, 32);
   const pos = g.getAttribute('position');
   const hx = w / 2 - corner;
   const hz = d / 2 - corner;
@@ -28,6 +28,25 @@ function band(w: number, h: number, d: number, corner: number, wave: (x: number,
       }
     }
     pos.setXYZ(i, x, pos.getY(i) + wave(x, z), z);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * The glass case: the bands' rounded footprint, a flat base, and a top that rides the same
+ * wave as the bands inside, so the crest shows on the top face as in the reference.
+ */
+function casingGeometry(w: number, h: number, d: number, corner: number, wave: (x: number, z: number) => number): BufferGeometry {
+  const g = band(w, h, d, corner, () => 0, 12);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const up = Math.min(1, Math.max(0, (pos.getY(i) + h / 2) / h));
+    pos.setY(i, pos.getY(i) + wave(x, z) * up * up * (3 - 2 * up));
   }
   pos.needsUpdate = true;
   g.computeVertexNormals();
@@ -109,24 +128,26 @@ export const strata: GeneratorDef = {
           t: layers > 1 ? k / (layers - 1) : 0.5,
           index: index++,
           uvAspect: iw / id,
-          castShadow: !casing,
+          castShadow: true,
           rigid: true,
           group: block,
+          finish: casing ? 'gel' : undefined,
           name: `Band ${k + 1}`,
         });
       }
       if (casing) {
+        // The case rides the bands' wave, so the top band keeps a constant gap below its top.
         items.push({
-          geometry: new RoundedBoxGeometry(p.w, p.h, p.d, 8, corner),
+          geometry: casingGeometry(p.w, p.h, p.d, corner, (bx, bz) => wave((bx * iw) / p.w, bz)),
           position: pos,
           rotation: [0, turn, 0],
           t: 0,
           index: index++,
           uvAspect: p.w / p.h,
-          castShadow: true,
+          castShadow: false,
           rigid: true,
           group: block,
-          finish: 'glass',
+          finish: 'shell',
           name: 'Casing',
         });
       }
