@@ -2,6 +2,10 @@
 
 Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing here is committed to yet.
 
+## Next up
+
+- **Your logo as the central element** of any scene, working across seeds, looks and aspects. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
+
 ## Make it feel more like Spline
 
 - **Select and override objects.** Click an object in the viewport to give it its own color, finish or pattern, or exclude it from the palette. Add a small outliner listing the generated objects.
