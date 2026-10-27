@@ -13,6 +13,7 @@ import {
   GRADE,
   LIGHTING,
   MATERIAL,
+  MOTION,
   PATTERN,
   VIEW,
 } from './sections';
@@ -32,7 +33,8 @@ export type SectionKey =
   | 'effects'
   | 'grade'
   | 'view'
-  | 'fuzz';
+  | 'fuzz'
+  | 'motion';
 
 export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   composition: COMPOSITION,
@@ -46,6 +48,7 @@ export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   grade: GRADE,
   view: VIEW,
   fuzz: FUZZ,
+  motion: MOTION,
 };
 
 export type Doc = {

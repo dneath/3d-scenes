@@ -171,6 +171,13 @@ function LensTab() {
       <Section title="Camera & frame" onReset={reset('view')}>
         <Params section="view" />
       </Section>
+      <Section
+        title="Motion"
+        onReset={reset('motion')}
+        description="A subtle loop: ripples through the forms, objects floating, wind in grass and particles. Every movement repeats exactly once per loop."
+      >
+        <Params section="motion" />
+      </Section>
       <Section title="Effects" lock="lens" onReset={reset('effects')}>
         <Params section="effects" />
       </Section>

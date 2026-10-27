@@ -8,6 +8,8 @@ import {
   Fog,
   SRGBColorSpace,
   type Group,
+  type Mesh,
+  type IUniform,
   SphereGeometry,
   BoxGeometry,
   TorusGeometry,
@@ -20,7 +22,7 @@ import {
   AdditiveBlending,
   NormalBlending,
 } from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useDoc } from '../state/store';
 import { useAssets } from '../state/assets';
 import { aspectRatio } from '../state/doc';
@@ -28,6 +30,7 @@ import { bool, num, str } from '../state/params';
 import { createRng } from '../lib/rng';
 import { bridge, useSceneInfo } from './bridge';
 import { backdropCanvasSize, backdropFogColor, paintBackdrop } from './backdrop';
+import { loopPhase, motionHeld, registerMotion } from './motion';
 import { RIG_AMBIENT } from './Lighting';
 
 export function Atmosphere() {
@@ -210,8 +213,47 @@ function dotTexture() {
   return t;
 }
 
+type PointUniforms = { uTime: IUniform<number>; uWind: IUniform<number>; uRise: IUniform<number>; uBottom: IUniform<number>; uHeight: IUniform<number> };
+
+/** Dust drifts in small loops; embers rise through the frame and wrap, fading in and out at the ends. */
+function pointsMaterial(): PointsMaterial & { userData: { pu: PointUniforms } } {
+  const mat = new PointsMaterial({ map: dotTexture(), transparent: true, depthWrite: false, sizeAttenuation: true }) as PointsMaterial & {
+    userData: { pu: PointUniforms };
+  };
+  const pu: PointUniforms = { uTime: { value: 0 }, uWind: { value: 0 }, uRise: { value: 0 }, uBottom: { value: 0 }, uHeight: { value: 1 } };
+  mat.userData = { pu };
+  mat.customProgramCacheKey = () => 'seedform-points-v1';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, pu);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float phase;
+        uniform float uTime; uniform float uWind; uniform float uRise; uniform float uBottom; uniform float uHeight;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `#include <begin_vertex>
+        float pTau = 6.28318530718;
+        float pPh = phase * pTau;
+        transformed += vec3(sin(pTau * uTime + pPh), 0.6 * sin(pTau * 2.0 * uTime + pPh * 1.3), cos(pTau * uTime + pPh * 0.7)) * uWind;
+        if (uRise > 0.5) {
+          float pY = mod(transformed.y - uBottom + uTime * uHeight, uHeight);
+          transformed.y = uBottom + pY;
+          float pK = pY / uHeight;
+          #ifdef USE_COLOR
+          vColor *= smoothstep(0.0, 0.12, pK) * (1.0 - smoothstep(0.78, 1.0, pK));
+          #endif
+        }`,
+      );
+  };
+  return mat;
+}
+
 function Particles() {
   const atmo = useDoc((d) => d.atmosphere);
+  const motion = useDoc((d) => d.motion);
   const seed = useDoc((d) => d.seed);
   const colors = useDoc((d) => d.colors);
   const bounds = useSceneInfo((s) => s.bounds);
@@ -242,6 +284,7 @@ function Particles() {
     if (!layout || (kind !== 'dust' && kind !== 'embers')) return null;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(layout.flatMap((l) => l.p.toArray())), 3));
+    g.setAttribute('phase', new BufferAttribute(new Float32Array(layout.map((l) => (l.r[0] / 6.28) % 1)), 1));
     if (kind === 'embers') {
       // Sparks vary from hot near-white to deep coals so the field reads as fire, not dust.
       const base = new Color(pointColor);
@@ -258,7 +301,42 @@ function Particles() {
   }, [layout, kind, pointColor]);
   useEffect(() => () => dustGeometry?.dispose(), [dustGeometry]);
 
-  const dustMaterial = useMemo(() => new PointsMaterial({ map: dotTexture(), transparent: true, depthWrite: false, sizeAttenuation: true }), []);
+  const dustMaterial = useMemo(() => pointsMaterial(), []);
+  const meshes = useRef<(Mesh | null)[]>([]);
+  const moving = bool(motion, 'enabled');
+  const span = useMemo(() => {
+    const size3 = bounds.getSize(new Vector3()).multiplyScalar(spread).addScalar(2);
+    return { bottom: bounds.getCenter(new Vector3()).y - size3.y / 2, height: size3.y, radius: Math.max(1, size3.length() / 2) };
+  }, [bounds, spread]);
+  useLayoutEffect(() => {
+    const pu = dustMaterial.userData.pu;
+    pu.uRise.value = kind === 'embers' && moving ? 1 : 0;
+    pu.uBottom.value = span.bottom;
+    pu.uHeight.value = span.height;
+    pu.uWind.value = moving ? num(motion, 'wind', 0.4) * span.radius * 0.03 : 0;
+    if (!moving) {
+      pu.uTime.value = 0;
+      meshes.current.forEach((m, i) => layout && m?.position.copy(layout[i].p));
+    }
+    bridge.invalidate();
+  }, [dustMaterial, kind, moving, motion, span, layout]);
+  const update = useRef<(t: number) => void>(() => {});
+  update.current = (t: number) => {
+    if (!moving || !layout) return;
+    dustMaterial.userData.pu.uTime.value = t;
+    const amp = num(motion, 'wind', 0.4) * span.radius * 0.02;
+    const TAU = Math.PI * 2;
+    meshes.current.forEach((m, i) => {
+      const l = layout[i];
+      if (!m || !l) return;
+      m.position.set(l.p.x + amp * Math.sin(TAU * t + l.r[0]), l.p.y + amp * 0.8 * Math.sin(TAU * t + l.r[1]), l.p.z + amp * Math.cos(TAU * t + l.r[2]));
+      if (kind === 'confetti') m.rotation.set(l.r[0] + TAU * t, l.r[1], l.r[2] + TAU * t);
+    });
+  };
+  useEffect(() => registerMotion((t) => update.current(t)), []);
+  useFrame((state) => {
+    if (moving && !motionHeld()) update.current(loopPhase(state.clock.elapsedTime, num(motion, 'duration', 12)));
+  });
   useLayoutEffect(() => {
     const embers = kind === 'embers';
     if (dustMaterial.vertexColors !== embers || (dustMaterial.blending === AdditiveBlending) !== embers) dustMaterial.needsUpdate = true;
@@ -293,6 +371,7 @@ function Particles() {
         kind === 'droplets' ? (
           <mesh
             key={i}
+            ref={(m) => void (meshes.current[i] = m)}
             geometry={droplet.geometry}
             material={droplet.material}
             position={l.p}
@@ -303,6 +382,7 @@ function Particles() {
         ) : (
           <mesh
             key={i}
+            ref={(m) => void (meshes.current[i] = m)}
             geometry={confetti[l.c % confetti.length]}
             material={confettiMats[l.c % confettiMats.length]}
             position={l.p}

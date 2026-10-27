@@ -46,7 +46,9 @@ export function transportFrames(points: Vector3[], closed = false): Frame[] {
   return frames;
 }
 
-export type ProfileFn = (s: number, ring: number) => [number, number][];
+/** A cross-section; `edge` optionally weights each point (1 on rounded ribbon edges) for the Edge light. */
+export type Profile = [number, number][] & { edge?: number[] };
+export type ProfileFn = (s: number, ring: number) => Profile;
 
 type SweepOptions = {
   frames: Frame[];
@@ -69,7 +71,9 @@ export function sweepGeometry({ frames, profile, twist, offset, closedPath = fal
 
   const positions: number[] = [];
   const uvs: number[] = [];
+  const edges: number[] = [];
   const indices: number[] = [];
+  const hasEdge = !!sample0.edge;
   const w = new Vector3();
   const d = new Vector3();
   const tmp = new Vector3();
@@ -106,6 +110,7 @@ export function sweepGeometry({ frames, profile, twist, offset, closedPath = fal
       if (extra) tmp.add(extra);
       positions.push(tmp.x, tmp.y, tmp.z);
       uvs.push(s, vs[k]);
+      if (hasEdge) edges.push(pts.edge?.[k % P] ?? 0);
     }
   }
 
@@ -150,6 +155,11 @@ export function sweepGeometry({ frames, profile, twist, offset, closedPath = fal
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geo.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
   geo.setIndex(indices);
+  if (hasEdge) {
+    // End caps carry no edge light; pad them with zeros.
+    while (edges.length < positions.length / 3) edges.push(0);
+    geo.setAttribute('edge', new BufferAttribute(new Float32Array(edges), 1));
+  }
   geo.computeVertexNormals();
   weldSeamNormals(geo, ringCount, stride, P, closedPath, sideVertexCount);
   geo.computeBoundingSphere();
@@ -177,34 +187,50 @@ function weldSeamNormals(geo: BufferGeometry, ringCount: number, stride: number,
 }
 
 /** Flattened capsule: a sheet with rounded edges that catch rim light. */
-export function ribbonProfile(width: number, thickness: number, cup: number, segsAcross = 14, segsEdge = 5): [number, number][] {
+export function ribbonProfile(width: number, thickness: number, cup: number, segsAcross = 14, segsEdge = 5): Profile {
   const hw = width / 2;
   const r = Math.min(thickness / 2, hw * 0.98);
   const inner = Math.max(0, hw - r);
   const pts: [number, number][] = [];
+  const edge: number[] = [];
   const bend = (x: number) => cup * width * 0.18 * (1 - (x / Math.max(1e-6, hw)) ** 2);
   // top edge, left → right
-  for (let i = 0; i <= segsAcross; i++) {
-    const x = -inner + (2 * inner * i) / segsAcross;
+  // Each face gets one extra point just inside its edges: the Edge light covers the cap plus that
+  // narrow strip, wide enough to stay a continuous line when the cap itself is under a pixel.
+  const e = Math.min(r * 1.5, inner * 0.08);
+  const across = (from: number, to: number) => {
+    const xs = [from];
+    if (e > 0) xs.push(from + Math.sign(to - from) * e);
+    for (let i = 1; i < segsAcross; i++) xs.push(from + ((to - from) * i) / segsAcross);
+    if (e > 0) xs.push(to - Math.sign(to - from) * e);
+    xs.push(to);
+    return xs;
+  };
+  for (const [j, x] of across(-inner, inner).entries()) {
     pts.push([x, r + bend(x)]);
+    edge.push(j === 0 || j === segsAcross + (e > 0 ? 2 : 0) ? 1 : 0);
   }
   // right cap, top → bottom
   for (let i = 1; i < segsEdge; i++) {
     const a = Math.PI / 2 - (Math.PI * i) / segsEdge;
     pts.push([inner + r * Math.cos(a), r * Math.sin(a) + bend(inner)]);
+    edge.push(1);
   }
   // bottom edge, right → left
-  for (let i = 0; i <= segsAcross; i++) {
-    const x = inner - (2 * inner * i) / segsAcross;
+  for (const [j, x] of across(inner, -inner).entries()) {
     pts.push([x, -r + bend(x)]);
+    edge.push(j === 0 || j === segsAcross + (e > 0 ? 2 : 0) ? 1 : 0);
   }
   // left cap, bottom → top
   for (let i = 1; i < segsEdge; i++) {
     const a = -Math.PI / 2 - (Math.PI * i) / segsEdge;
     pts.push([-inner + r * Math.cos(a), r * Math.sin(a) + bend(-inner)]);
+    edge.push(1);
   }
   // Built clockwise in (w, d); reverse to counter-clockwise so normals face out.
-  return pts.reverse();
+  const out: Profile = pts.reverse();
+  out.edge = edge.reverse();
+  return out;
 }
 
 export function circleProfile(radius: number, segs: number, shape: string, ridges = 8, ridgeDepth = 0.18): [number, number][] {

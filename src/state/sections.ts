@@ -104,6 +104,12 @@ export const MATERIAL: ParamDef[] = [
   ),
   color('rimColor', 'Edge tint', '#ffd27a', { when: (v) => Number(v.rimGlow) > 0 && v.rimFrom === 'custom' }),
   range('rimPower', 'Edge width', 0.5, 8, 2.5, { step: 0.01, when: (v) => Number(v.rimGlow) > 0, hint: 'Lower values spread the glow further across the surface.' }),
+  range('edgeLight', 'Edge light', 0, 3, 0, {
+    step: 0.01,
+    rand: false,
+    hint: 'A fine bright line along the rounded edges of Folds ribbons, like light catching the edge of black paper.',
+  }),
+  color('edgeColor', 'Edge light color', '#ffffff', { when: (v) => Number(v.edgeLight) > 0 }),
   select(
     'accent',
     'Accent finish',
@@ -366,6 +372,19 @@ export const VIEW: ParamDef[] = [
   ),
 ];
 
+/** Looping motion. Every movement completes a whole number of cycles per loop, so the loop has no seam. */
+export const MOTION: ParamDef[] = [
+  toggle('enabled', 'Motion', true, { rand: false, hint: 'Subtle looping movement. Images and 3D files capture the current moment.' }),
+  range('duration', 'Loop length', 4, 30, 12, { step: 0.5, unit: 's', digits: 1, rand: false, when: (v) => v.enabled === true }),
+  range('ripple', 'Ripple', 0, 1, 0.2, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'A slow wave traveling through ribbons, cloth and blobs.' }),
+  range('rippleSize', 'Ripple size', 0.2, 3, 1, { step: 0.01, rand: false, when: (v) => v.enabled === true && Number(v.ripple) > 0, hint: 'Wavelength, relative to the composition.' }),
+  range('rippleAngle', 'Ripple direction', -180, 180, 0, { step: 1, unit: '°', digits: 0, bipolar: true, rand: false, when: (v) => v.enabled === true && Number(v.ripple) > 0 }),
+  range('float', 'Float', 0, 1, 0.2, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Each object bobs and tilts a little on its own rhythm.' }),
+  range('drift', 'Drift', 0, 1, 0.15, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'The whole composition sways a few degrees.' }),
+  range('wind', 'Wind', 0, 1, 0.4, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Moves fuzz, grass and particles.' }),
+  range('patternFlow', 'Pattern flow', 0, 4, 0, { step: 1, digits: 0, rand: false, when: (v) => v.enabled === true, hint: 'Pattern cells that slide past per loop.' }),
+];
+
 export const IMPORTED: ParamDef[] = [
   range('depth', 'Extrude', 0, 3, 0.4, { step: 0.01, rand: [0.05, 1.2] }),
   toggle('bevel', 'Bevel', true, { rand: 0.7 }),
@@ -415,6 +434,8 @@ export const FUZZ: ParamDef[] = [
   range('thickness', 'Strand width', 0.1, 1, 0.75, { step: 0.01, when: fuzzy }),
   range('clump', 'Clumping', 0, 1, 0.35, { step: 0.01, when: fuzzy, hint: 'Gathers strands into tufts.' }),
   range('droop', 'Droop', -1, 1, 0.15, { step: 0.01, bipolar: true, when: fuzzy, hint: 'Bends tips down (+) or up (−).' }),
+  range('flow', 'Flow', 0, 1, 0, { step: 0.01, when: fuzzy, rand: [0, 0.6], hint: 'Combs every strand the same way, so long grass and fur read as flowing.' }),
+  range('flowAngle', 'Flow direction', -180, 180, 0, { step: 1, unit: '°', digits: 0, bipolar: true, when: (v) => fuzzy(v) && Number(v.flow) > 0 }),
   range('layers', 'Quality', 8, 64, 32, { step: 1, digits: 0, when: fuzzy, rand: false, hint: 'More shells look finer and cost more to draw.' }),
   select(
     'tipFrom',

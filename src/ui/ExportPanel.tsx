@@ -6,11 +6,13 @@ import { aspectRatio } from '../state/doc';
 import { renderImage, exportModel, type ModelFormat } from '../scene/exporters';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
-import { CopyIcon, DownloadSimpleIcon, FolderOpenIcon } from '@phosphor-icons/react';
+import { CopyIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon } from '@phosphor-icons/react';
 import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl, SwitchControl } from '../toolcraft/ui';
 import { Note, Row, Section } from './Section';
 import { toast } from './toast';
 import { intakeFile } from '../lib/intake';
+import { loopVideoSupported, renderLoopVideo } from '../scene/loopVideo';
+import { bool, num } from '../state/params';
 
 const SIZES: [string, string][] = [
   ['1920', 'HD · 1920'],
@@ -60,6 +62,11 @@ export function ExportPanel() {
   const [bakeSize, setBakeSize] = useState('1024');
   const [busy, setBusy] = useState<string | null>(null);
   const openLook = useRef<HTMLInputElement>(null);
+  const [loopSize, setLoopSize] = useState('1920');
+  const [loopFps, setLoopFps] = useState('30');
+  const [loopProgress, setLoopProgress] = useState<string | null>(null);
+  const loopDuration = num(doc.motion, 'duration', 12);
+  const [lw, lh] = imageSize(String(doc.view.aspect), Number(loopSize)).map((x) => Math.round(x / 2) * 2);
   const [w, h] = imageSize(String(doc.view.aspect), Number(size));
   const formatNote = FORMATS.find((f) => f.value === format)?.note;
   const rich = format === 'glb' || format === 'gltf' || format === 'usdz';
@@ -92,6 +99,72 @@ export function ExportPanel() {
             <DownloadSimpleIcon /> Save PNG
           </Button>
         </Row>
+      </Section>
+
+      <Section title="Loop">
+        {bool(doc.motion, 'enabled') ? (
+          <>
+            <Row>
+              <SegmentedControl
+                name="Video size"
+                value={loopSize}
+                options={[
+                  { value: '1280', label: '720p' },
+                  { value: '1920', label: '1080p' },
+                  { value: '2560', label: '1440p' },
+                  { value: '3840', label: '4K' },
+                ]}
+                onValueChange={setLoopSize}
+              />
+            </Row>
+            <Row>
+              <SegmentedControl
+                name="Frame rate"
+                value={loopFps}
+                options={[
+                  { value: '24', label: '24 fps' },
+                  { value: '30', label: '30 fps' },
+                  { value: '60', label: '60 fps' },
+                ]}
+                onValueChange={setLoopFps}
+              />
+            </Row>
+            <Note>
+              {lw} × {lh} px · {loopDuration.toFixed(1)} s · {Math.round(loopDuration * Number(loopFps))} frames, rendered one by one so the loop is exact.
+              {loopProgress ? ` Frame ${loopProgress}.` : ''}
+            </Note>
+            <Row>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                loading={busy === 'loop'}
+                disabled={!!busy || !loopVideoSupported()}
+                onClick={() =>
+                  run('loop', async () => {
+                    toast(`Rendering ${Math.round(loopDuration * Number(loopFps))} frames…`);
+                    await new Promise((r) => setTimeout(r, 30));
+                    const { blob, ext } = await renderLoopVideo({
+                      width: lw,
+                      height: lh,
+                      fps: Number(loopFps),
+                      duration: loopDuration,
+                      onProgress: (done, total) => setLoopProgress(`${done} / ${total}`),
+                    });
+                    setLoopProgress(null);
+                    const r = await saveFile(`${slug(doc)}-loop-${lw}x${lh}.${ext}`, blob);
+                    if (r === 'saved') toast(`Saved ${ext.toUpperCase()} loop · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+                  }).finally(() => setLoopProgress(null))
+                }
+              >
+                <FilmStripIcon /> Save loop video
+              </Button>
+            </Row>
+            {loopVideoSupported() ? null : <Note>This browser can’t encode video. Chrome, Edge and Safari 17+ can.</Note>}
+          </>
+        ) : (
+          <Note>Turn on Motion in the Lens tab to save a looping video.</Note>
+        )}
       </Section>
 
       <Section title="3D file">

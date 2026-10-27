@@ -23,6 +23,8 @@ export type GenItem = {
   /** Water and similar surfaces keep their own material. */
   role?: 'body' | 'hero' | 'water' | 'orbit';
   castShadow?: boolean;
+  /** Ground and water: excluded from Float so the landscape stays put. */
+  still?: boolean;
   name?: string;
 };
 

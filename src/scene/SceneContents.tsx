@@ -2,16 +2,17 @@
 // colors from the palette, surfaces from Material + Pattern.
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Box3, CubeTexture, MeshPhysicalMaterial, SRGBColorSpace, Vector3, type Group, type Material } from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { GENERATORS, type GenItem } from '../generators';
 import { useAssets } from '../state/assets';
 import { useDoc } from '../state/store';
-import { num, str } from '../state/params';
+import { bool, num, str } from '../state/params';
 import { averageHex, mixHex } from '../lib/color';
 import { bridge, useSceneInfo } from './bridge';
 import { applySurface, createSurfaceMaterial, paintItems, type SurfaceMaterial } from './materials';
 import { applyFuzz, createFuzzMaterial, type FuzzMaterial } from './fuzz';
 import { MeshReflectorMaterial } from '@react-three/drei';
+import { loopPhase, motionHeld, registerMotion } from './motion';
 
 const DEG = Math.PI / 180;
 
@@ -52,6 +53,7 @@ export function SceneContents() {
   const composition = useDoc((d) => d.composition);
   const stops = useDoc((d) => d.stops);
   const background = useDoc((d) => d.background);
+  const motion = useDoc((d) => d.motion);
 
   const materials = useMemo(() => items.map(() => createSurfaceMaterial()), [items]);
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
@@ -128,8 +130,76 @@ export function SceneContents() {
   useEffect(() => () => waterEnv?.dispose(), [waterEnv]);
 
   const group = useRef<Group>(null);
+  const drift = useRef<Group>(null);
+  const itemGroups = useRef<(Group | null)[]>([]);
   const setBounds = useSceneInfo((s) => s.setBounds);
   const invalidate = useThree((s) => s.invalidate);
+
+  // Motion: one loop clock (0 → 1 per loop) drives every movement, and each completes whole cycles per loop.
+  const moving = bool(motion, 'enabled');
+  const radius = useMemo(() => {
+    const [a, b] = [localBounds.min, localBounds.max];
+    return Math.max(0.5, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2);
+  }, [localBounds]);
+  useLayoutEffect(() => {
+    const angle = (num(motion, 'rippleAngle', 0) * Math.PI) / 180;
+    const wave = moving ? num(motion, 'ripple', 0.2) * radius * 0.035 : 0;
+    const freq = 1 / (radius * 1.2 * Math.max(0.05, num(motion, 'rippleSize', 1)));
+    materials.forEach((m, i) => {
+      const sf = (m as SurfaceMaterial).userData.sf;
+      sf.sfWave.value = wave;
+      sf.sfWaveFreq.value = freq;
+      sf.sfWaveDir.value.set(Math.cos(angle), 0, Math.sin(angle));
+      sf.sfWaveAxis.value.set(0, 0.8, 0.6).normalize();
+      sf.sfWavePhase.value = ((items[i]?.index ?? i) * 0.173) % 1;
+      if (!moving) {
+        sf.sfTime.value = 0;
+        sf.sfPatFlow.value = 0;
+        sf.sfPatOrbit.value.set(0, 0);
+      }
+    });
+    const wind = moving ? num(motion, 'wind', 0.4) * 0.8 : 0;
+    fuzzMaterials.forEach((m) => ((m as FuzzMaterial).userData.fz.fzWind.value = wind));
+    if (!moving) {
+      if (drift.current) drift.current.rotation.set(0, 0, 0);
+      itemGroups.current.forEach((g) => {
+        g?.position.set(0, 0, 0);
+        g?.rotation.set(0, 0, 0);
+      });
+    }
+    invalidate();
+  }, [motion, moving, radius, materials, fuzzMaterials, items, invalidate]);
+
+  const update = useRef<(t: number) => void>(() => {});
+  update.current = (t: number) => {
+    if (!moving) return;
+    const TAU = Math.PI * 2;
+    const cells = Math.round(num(motion, 'patternFlow', 0));
+    for (const m of materials) {
+      const sf = (m as SurfaceMaterial).userData.sf;
+      sf.sfTime.value = t;
+      sf.sfPatFlow.value = cells * t;
+      sf.sfPatOrbit.value.set(Math.cos(TAU * t), Math.sin(TAU * t)).multiplyScalar(cells > 0 ? 0.35 * cells : 0);
+    }
+    const float = num(motion, 'float', 0.2);
+    items.forEach((it, i) => {
+      const g = itemGroups.current[i];
+      if (!g || it.still || it.role === 'water') return;
+      const ph = ((it.index * 0.618) % 1) * TAU;
+      g.position.y = float * radius * 0.022 * Math.sin(TAU * t + ph);
+      g.rotation.x = float * 0.05 * Math.sin(TAU * t + ph * 1.7);
+      g.rotation.z = float * 0.04 * Math.sin(TAU * t + ph * 2.3 + 1);
+    });
+    if (drift.current) {
+      const d = num(motion, 'drift', 0.15);
+      drift.current.rotation.y = d * 0.07 * Math.sin(TAU * t);
+      drift.current.rotation.x = d * 0.015 * Math.sin(TAU * 2 * t + 0.6);
+    }
+  };
+  useEffect(() => registerMotion((t) => update.current(t)), []);
+  useFrame((state) => {
+    if (moving && !motionHeld()) update.current(loopPhase(state.clock.elapsedTime, num(motion, 'duration', 12)));
+  });
 
   useLayoutEffect(() => {
     bridge.content = group.current;
@@ -152,6 +222,7 @@ export function SceneContents() {
       scale={num(composition, 'scale', 1)}
       position={[0, num(composition, 'lift', 0), 0]}
     >
+      <group ref={drift} name="Drift">
       {items.map((it, i) => {
         const geometry = painted.geometries[i] ?? it.geometry;
         const transform = { position: it.position ?? [0, 0, 0], rotation: it.rotation ?? [0, 0, 0], scale: it.scale ?? 1 } as const;
@@ -175,7 +246,7 @@ export function SceneContents() {
             </mesh>
           );
         return (
-          <group key={`${deferredGen}-${i}`}>
+          <group key={`${deferredGen}-${i}`} ref={(g) => void (itemGroups.current[i] = g)}>
             <mesh
               name={it.name ?? `Item ${i + 1}`}
               geometry={geometry}
@@ -197,6 +268,7 @@ export function SceneContents() {
           </group>
         );
       })}
+      </group>
     </group>
   );
 }

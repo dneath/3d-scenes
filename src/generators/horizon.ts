@@ -35,6 +35,11 @@ export const horizon: GeneratorDef = {
     range('orbSize', 'Orb size', 0.2, 5, 1.3, { step: 0.01, when: (v) => v.orb === true, rand: [0.6, 2.2] }),
     range('orbX', 'Orb across', -1, 1, 0.35, { step: 0.01, bipolar: true, when: (v) => v.orb === true }),
     range('orbFloat', 'Orb lift', -1, 4, 0, { step: 0.01, when: (v) => v.orb === true, hint: '0 rests the orb on the hill. Raise it into a moon.' }),
+    range('orbSink', 'Orb settle', 0, 0.8, 0, {
+      step: 0.01,
+      when: (v) => v.orb === true && Number(v.orbFloat) < 0.2,
+      hint: 'Presses a resting orb into the ground: the surface dips under it and rises in a soft lip around it.',
+    }),
     toggle('water', 'Water', false, { rand: 0.3 }),
     range('waterLevel', 'Water level', -1, 1, -0.1, { step: 0.01, bipolar: true, when: (v) => v.water === true }),
   ],
@@ -85,6 +90,20 @@ export const horizon: GeneratorDef = {
       return h * (r * (0.35 + sharp * 0.4) + f * (0.65 - sharp * 0.4)) * edge - h * 0.15;
     };
 
+    // Place the orb first so a resting orb can press its hollow into the layer it sits on.
+    const orbOn = bool(v, 'orb');
+    const r = num(v, 'orbSize', 1.3);
+    const ox = num(v, 'orbX', 0.35) * 9;
+    const orbLayer = Math.min(hills - 1, 1);
+    const oz = layerZ(orbLayer) + rng.range(-1, 1);
+    const ground = heightAt(orbLayer, ox, oz);
+    const lift = num(v, 'orbFloat', 0);
+    const sink = orbOn && lift < 0.2 ? num(v, 'orbSink', 0) : 0;
+    const hollow = (x: number, z: number) => {
+      const d = Math.hypot(x - ox, z - oz) / r;
+      return -sink * r * 0.55 * Math.exp(-((d / 0.85) ** 2)) + sink * r * 0.18 * Math.exp(-(((d - 1.15) / 0.32) ** 2));
+    };
+
     for (let i = 0; i < hills; i++) {
       const g = new PlaneGeometry(W, D, 400, 96);
       g.rotateX(-Math.PI / 2);
@@ -92,7 +111,7 @@ export const horizon: GeneratorDef = {
       for (let k = 0; k < pos.count; k++) {
         const x = pos.getX(k);
         const z = pos.getZ(k) + layerZ(i);
-        pos.setY(k, heightAt(i, x, z));
+        pos.setY(k, heightAt(i, x, z) + (sink > 0 && i === orbLayer ? hollow(x, z) : 0));
         pos.setZ(k, z);
       }
       pos.needsUpdate = true;
@@ -104,20 +123,16 @@ export const horizon: GeneratorDef = {
         index: i,
         uvAspect: W / D,
         castShadow: true,
+        still: true,
         name: `Hills ${i + 1}`,
       });
     }
 
-    if (bool(v, 'orb')) {
-      const r = num(v, 'orbSize', 1.3);
-      const x = num(v, 'orbX', 0.35) * 9;
-      const layer = Math.min(hills - 1, 1);
-      const z = layerZ(layer) + rng.range(-1, 1);
-      const ground = heightAt(layer, x, z);
-      const y = ground + r * 0.92 + num(v, 'orbFloat', 0) * r * 2;
+    if (orbOn) {
+      const y = ground + r * (0.92 - sink) + lift * r * 2;
       items.push({
         geometry: new SphereGeometry(r, 96, 72),
-        position: [x, y, z],
+        position: [ox, y, oz],
         t: 1,
         index: hills,
         uvAspect: 2,
@@ -141,6 +156,7 @@ export const horizon: GeneratorDef = {
         uvAspect: 1,
         role: 'water',
         castShadow: false,
+        still: true,
         name: 'Water',
       });
     }

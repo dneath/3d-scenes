@@ -26,17 +26,17 @@ Needs a browser with WebGL 2.
 
 ## What's in the first draft
 
-**Starting looks.** Twelve tuned scenes, each after a wallpaper: Bloom Fold, Ember, Noir Edge, Prism Sheets, Silk Drift, Halo Glass, Dune Orb, Dusk Lake, Opaline, Fluent Float, Plinth Study and Moss Loop. Pick one, then change anything.
+**Starting looks.** Twelve tuned scenes, each after a wallpaper: Bloom Fold, Ember, Noir Edge, Prism Sheets, Silk Drift, Halo Glass, Dune Orb, Dusk Lake, Opaline, Fluent Float, Plinth Study and Meadow Loop. Pick one, then change anything. Each comes with its own subtle motion loop.
 
 **Shapes (left rail).** Seven seeded generators, each with its own controls:
 
 | Generator | Builds | After |
 | --- | --- | --- |
 | Folds | Stacked ribbons swept along one curve, fanned and staggered layer by layer | Windows 11 Bloom, Luminous Flow, Insider 12th |
-| Silk | A draped length of cloth that folds and rolls over itself, or layered wave sheets | Windows 11 light theme, Immersive Hues, Halo Drift |
+| Silk | A thin length of cloth flowing along a curve, gathered so its folds deepen, fork and fade, billowing and turning over; or layered wave sheets | Windows 11 light theme, Immersive Hues, Halo Drift |
 | Fluid | Noise-displaced blobs that can press into each other | Fluid Textures, Opaline |
 | Still Life | 21 shapes (arches, doorways, stairs, quarter rounds, urchins, wire cubes, faceted solids and more) on an isometric plinth, in a Fluent-style cluster, piled, floating, towered or in a grid | Fluent illustration, Geometric Tales, isometric studies |
-| Horizon | Rolling hills, dunes or peaks in layers, an orb or moon, and still water that mirrors the sky | Shifting Horizons, Fluid Textures dunes |
+| Horizon | Rolling hills, dunes or peaks in layers, an orb or moon that can settle into the ground, and still water that mirrors the sky | Shifting Horizons, Fluid Textures dunes |
 | Sweeps | Tubes along seeded splines: round, ribbed, flat or square sections, open or looped | Hues of Nature, the Clippy ribbon |
 | Your file | Your SVG extruded and beveled, or your GLB/glTF/OBJ/STL/PLY/FBX model, arranged single, stacked, radial, scattered or in a grid | |
 
@@ -48,19 +48,22 @@ Needs a browser with WebGL 2.
 
 **Surface (right rail).**
 - Palette: up to 8 colors, 16 reference palettes sampled from the wallpapers. Colors can cycle, scatter, blend in sequence, run along each surface, sweep across space on any axis, or shade each object top to bottom like a Fluent illustration.
-- Material: finishes (matte, satin, silk, gloss, glass, frosted, metal, pearl, velvet, neon) as starting points, with roughness, clearcoat, transmission, thickness, IOR, dispersion, iridescence, sheen, anisotropy and self-glow all editable. Edge glow lights the rims (fire, neon, glass). An accent finish gives the hero object, and a share of the rest, a second material.
+- Material: finishes (matte, satin, silk, gloss, glass, frosted, metal, pearl, velvet, neon) as starting points, with roughness, clearcoat, transmission, thickness, IOR, dispersion, iridescence, sheen, anisotropy and self-glow all editable. Edge glow lights the rims (fire, neon, glass). Edge light draws a fine bright line along the rounded edges of Folds ribbons, as in the Noir reference. An accent finish gives the hero object, and a share of the rest, a second material.
 - Pattern: stripes, dots, grid, checker, waves, rings, diamonds, hatch, mottle. Frequency, angle, weight and softness set the pattern itself. It can print color, emboss (relief), shift gloss, glow, or cut through the surface. Coverage decides what share of objects carry it. Accent objects stay plain.
-- Fuzz: grows velvet, moss, grass or fur on the surface with length, density, clumping, droop, tip color and speckle, optionally only where the pattern prints. It shows in the viewport and in PNGs; 3D files keep the bare surface.
+- Fuzz: grows velvet, moss, grass or fur on the surface with length, density, clumping, droop, flow (combing every strand one way), tip color and speckle, optionally only where the pattern prints. It shows in the viewport and in PNGs; 3D files keep the bare surface.
 
 **Light.** Six studio rigs rendered into the reflection environment (softbox, rim strips, golden hour, neon gels, overcast, dusk), a gel tint, key light with soft shadows, rim light and fill.
 
 **World.** Backdrop as solid, gradient (linear, radial, angular or diamond, OKLab-blended stops), aurora color fields, your image (blur, brightness), the studio rig itself, or transparent. Fog that matches the backdrop automatically. Stage: floor, seamless cyclorama, or shadow-only. Particles: dust, embers, glass droplets, confetti.
+
+**Motion.** A subtle, seamless loop (4–30 s): a ripple traveling through ribbons, cloth and blobs, objects floating on their own rhythm, a slow drift of the whole composition, wind through grass and particles, and patterns sliding along the surface. Every movement completes a whole number of cycles per loop, so the loop has no seam. Export → Save loop video renders one loop as MP4.
 
 **Lens.** Frame aspect (16:9 to 9:16), perspective or isometric camera, focal length, turntable. Tone mapping (Neutral keeps picked colors closest; AgX and ACES roll off like film), exposure, glow (bloom), diffusion (soft-focus mist), depth of field, fringe, vignette and grain. Grade: contrast, saturation, temperature, tint, hue, shadows, highlights, fade and split toning.
 
 **Export.**
 - PNG at HD, QHD, 4K, 5K or 1080 social sizes in the frame's aspect, optionally with a transparent background.
 - 3D: **GLB** (recommended), glTF, USDZ, OBJ, STL. GLB, glTF and USDZ keep PBR materials and include the camera so your DCC app opens on the same framing. Procedural patterns are baked into UV textures (1K–4K) so they survive the trip. Lights, stage and particles are optional. Fuzz, dust and embers are preview-only.
+- Loop: one motion loop as an MP4 (H.264) video at 720p to 4K and 24, 30 or 60 fps. Frames are rendered one by one on the loop clock, so the loop is exact and smooth however fast the GPU is. Needs a browser with WebCodecs (Chrome, Edge, Safari 17+).
 - Look: every setting (except imported files) as JSON. Drop it back on the canvas to reopen it.
 
 ### Opening exports in DCC apps
@@ -96,5 +99,6 @@ Sliders: drag the track, or click the value to type one (↑ ↓ step it). The ?
 - `src/state/`: the document is plain JSON (`doc.ts`); every control is declared once in `sections.ts` or its generator, and that declaration drives the control, its default, and the range Shuffle may use.
 - `src/scene/pattern-glsl.ts`: the pattern function is injected into `MeshPhysicalMaterial` for the live view, and reused by `exporters.ts` to bake textures in UV space, so exports match the viewport.
 - `src/scene/effects/`: a single grade pass does exposure → tone map → grade, so glow and diffusion work on unclipped HDR light first.
+- `src/scene/motion.ts`: the loop clock. Animated parts register an `update(t)`; the live view drives them from the render clock and `loopVideo.ts` steps them frame by frame, encoding with [Mediabunny](https://mediabunny.dev/) (the encoder Toolcraft uses).
 
 See [BACKLOG.md](BACKLOG.md) for what's next and [docs/DESIGN.md](docs/DESIGN.md) for the design intent behind the interface.

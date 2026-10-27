@@ -2,12 +2,13 @@
 // further along its normals, and each layer keeps only the pixels where a
 // strand is still tall enough. One instanced draw per fuzzy object; the
 // instance index is the shell layer. Reads as grass, moss, velvet pile or
-// flocked snow depending on length, density and clumping.
-import { Color, MeshPhysicalMaterial, Vector2, type IUniform } from 'three';
+// flocked snow depending on length, density and clumping. Flow combs every
+// strand one way and wind sends gusts through it on the loop clock.
+import { Color, MeshPhysicalMaterial, Vector2, Vector3, type IUniform } from 'three';
 import { mixHex } from '../lib/color';
 import { num, str, type Values } from '../state/params';
 import type { PatternUniforms } from './materials';
-import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
+import { MOTION_VERTEX_GLSL, PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 
 export type FuzzUniforms = {
   fzCount: IUniform<number>;
@@ -22,6 +23,9 @@ export type FuzzUniforms = {
   fzSpeckleColor: IUniform<Color>;
   fzMask: IUniform<number>;
   fzSeed: IUniform<number>;
+  fzFlow: IUniform<number>;
+  fzFlowDir: IUniform<Vector3>;
+  fzWind: IUniform<number>;
 };
 
 export type FuzzMaterial = MeshPhysicalMaterial & { userData: { fz: FuzzUniforms } };
@@ -39,6 +43,9 @@ uniform float fzSpeckle;
 uniform vec3 fzSpeckleColor;
 uniform float fzMask;
 uniform float fzSeed;
+uniform float fzFlow;
+uniform vec3 fzFlowDir;
+uniform float fzWind;
 varying float vFzT;
 `;
 
@@ -68,23 +75,35 @@ export function createFuzzMaterial(sf: PatternUniforms): FuzzMaterial {
     fzSpeckleColor: { value: new Color('#ffb45a') },
     fzMask: { value: 0 },
     fzSeed: { value: 0 },
+    fzFlow: { value: 0 },
+    fzFlowDir: { value: new Vector3(1, 0, 0) },
+    fzWind: { value: 0 },
   };
   mat.userData = { fz };
   mat.defines = { USE_UV: '' };
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
-  mat.customProgramCacheKey = () => 'seedform-fuzz-v1';
+  mat.customProgramCacheKey = () => 'seedform-fuzz-v2';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf, fz);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${FUZZ_GLSL}`)
+      .replace('#include <common>', `#include <common>\n${MOTION_VERTEX_GLSL}\n${FUZZ_GLSL}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nvec3 sfDisp = sfMotion(position, objectNormal);`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
+        // Follow the surface's own motion so the shells stay rooted.
+        transformed += sfDisp;
         vFzT = (float(gl_InstanceID) + 1.0) / fzCount;
-        transformed += normalize(objectNormal) * fzLength * vFzT;
+        vec3 fzN = normalize(objectNormal);
+        transformed += fzN * fzLength * vFzT;
         // Gravity bends tips in object space; good enough for tufts and pile.
-        transformed.y -= fzDroop * fzLength * vFzT * vFzT;`,
+        transformed.y -= fzDroop * fzLength * vFzT * vFzT;
+        // Comb every strand one way, plus gusts that roll through twice per loop.
+        float fzGust = fzWind * (0.5 + 0.5 * sin(6.28318530718 * (2.0 * sfTime - dot(position, fzFlowDir) * 0.11)));
+        vec3 fzLean = fzFlowDir * (fzFlow + fzGust);
+        fzLean -= fzN * dot(fzN, fzLean);
+        transformed += fzLean * fzLength * vFzT * vFzT * 1.6;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}\n${FUZZ_GLSL}\n${FUZZ_FRAGMENT}`)
@@ -149,5 +168,8 @@ export function applyFuzz(mat: FuzzMaterial, fuzz: Values, baseHex: string, tipH
   fz.fzSpeckleColor.value.set(str(fuzz, 'speckleColor', '#ffb45a'));
   fz.fzMask.value = fuzz.onPattern === true ? 1 : 0;
   fz.fzSeed.value = (seed % 991) * 0.53;
+  fz.fzFlow.value = num(fuzz, 'flow', 0);
+  const a = (num(fuzz, 'flowAngle', 0) * Math.PI) / 180;
+  fz.fzFlowDir.value.set(Math.cos(a), 0, Math.sin(a));
   return layers;
 }

@@ -459,9 +459,10 @@ function cluster(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar:
     let pos = new Vector3();
     for (let a = 0; a < 300; a++) {
       const ang = mid ? (k / mids) * Math.PI * 2 + rng.range(-0.5, 0.5) : rng.range(0, Math.PI * 2);
-      const dist = (mid ? hero.radius * rng.range(0.7, 1.05) + b.radius * 0.8 : hero.radius * rng.range(1.25, 2.1)) * spread * (1 + a * 0.004);
-      pos = new Vector3(Math.cos(ang) * dist * 1.25, Math.sin(ang) * dist * 0.8, rng.range(-1, 1) * hero.radius * 0.9);
-      if (fits(pos, b.radius, mid ? 0.82 : 1.05)) break;
+      // Mids hug the hero, overlapping it a little; small pieces sit just outside them, not far off.
+      const dist = (mid ? hero.radius * rng.range(0.62, 0.95) + b.radius * 0.7 : hero.radius * rng.range(1.0, 1.5) + b.radius) * spread * (1 + a * 0.004);
+      pos = new Vector3(Math.cos(ang) * dist * 1.2, Math.sin(ang) * dist * 0.82, rng.range(-1, 1) * hero.radius * 0.8);
+      if (fits(pos, b.radius, mid ? 0.8 : 1.0)) break;
     }
     placed.push({ c: pos, r: b.radius });
     items.push({

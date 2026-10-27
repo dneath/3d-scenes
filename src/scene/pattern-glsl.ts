@@ -32,6 +32,41 @@ uniform float sfOn;
 uniform float sfRim;
 uniform vec3 sfRimColor;
 uniform float sfRimPower;
+uniform float sfEdgeLight;
+uniform vec3 sfEdgeColor;
+uniform float sfPatFlow;
+uniform vec2 sfPatOrbit;
+`;
+
+/**
+ * Vertex-side motion shared by surfaces and fuzz shells. A traveling wave
+ * displaces points along one fixed axis (so both faces of a thin ribbon move
+ * together and it bends rather than swells), and the normal is tilted by the
+ * wave's slope so the shading moves with it. Both waves complete a whole
+ * number of cycles per loop (sfTime runs 0 → 1), so the loop is seamless.
+ */
+export const MOTION_VERTEX_GLSL = /* glsl */ `
+uniform float sfTime;
+uniform float sfWave;
+uniform float sfWaveFreq;
+uniform vec3 sfWaveDir;
+uniform vec3 sfWaveAxis;
+uniform float sfWavePhase;
+vec3 sfMotion(vec3 p, inout vec3 n) {
+  if (sfWave <= 0.0) return vec3(0.0);
+  const float TAU = 6.28318530718;
+  vec3 k1 = sfWaveDir;
+  vec3 k2 = normalize(vec3(-sfWaveDir.z, 0.45, sfWaveDir.x));
+  float s1 = sfWaveFreq;
+  float s2 = sfWaveFreq * 1.63;
+  float a1 = TAU * (dot(p, k1) * s1 - sfTime + sfWavePhase);
+  float a2 = TAU * (dot(p, k2) * s2 + 2.0 * sfTime + sfWavePhase * 1.7);
+  float d = sfWave * (0.72 * sin(a1) + 0.28 * sin(a2));
+  vec3 g = sfWave * TAU * (0.72 * cos(a1) * s1 * k1 + 0.28 * cos(a2) * s2 * k2);
+  vec3 nn = normalize(n);
+  n = normalize(nn - g * dot(sfWaveAxis, nn));
+  return sfWaveAxis * d;
+}
 `;
 
 export const PATTERN_FN_GLSL = /* glsl */ `
@@ -56,6 +91,9 @@ float sfPattern(vec2 uv, float extraSoft) {
   float c = cos(sfPatRot);
   float s = sin(sfPatRot);
   p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  // Pattern flow: slide whole cells per loop (checker repeats every two), or circle the noise field.
+  if (sfPatType < 8.5) p.x += sfPatFlow * ((sfPatType > 3.5 && sfPatType < 4.5) ? 2.0 : 1.0);
+  else p += sfPatOrbit;
   vec2 fw = fwidth(p);
   float aa = max(max(fw.x, fw.y), 1e-4);
   float w = max(aa * 0.75, sfPatSoft * 0.5 + extraSoft);
@@ -79,7 +117,7 @@ float sfPattern(vec2 uv, float extraSoft) {
     float x = p.x + 0.32 * sin(p.y * 6.2831853);
     m = sfEdge(abs(fract(x) - 0.5) - k * 0.5, w * 1.4);
   } else if (t < 6.5) {
-    float r = length(uv - 0.5) * sfPatRepeat.y * 2.0;
+    float r = length(uv - 0.5) * sfPatRepeat.y * 2.0 - sfPatFlow;
     float rw = max(fwidth(r) * 0.75, sfPatSoft * 0.5 + extraSoft);
     m = sfEdge(abs(fract(r) - 0.5) - k * 0.5, rw);
   } else if (t < 7.5) {

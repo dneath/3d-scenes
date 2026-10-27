@@ -27,6 +27,7 @@ export function Viewport() {
   const generator = useStore((s) => s.doc.generator);
   const transparent = useStore((s) => s.doc.background.type === 'transparent');
   const grainAnimated = useStore((s) => bool(s.doc.effects, 'grainAnimate') && Number(s.doc.effects.grain) > 0);
+  const moving = useStore((s) => bool(s.doc.motion, 'enabled'));
   const setParam = useStore((s) => s.setParam);
   const aspect = aspectRatio(str(view, 'aspect', '16:9'));
 
@@ -61,7 +62,7 @@ export function Viewport() {
   }, []);
 
   const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[str(view, 'quality', 'balanced')] ?? 1.5);
-  const loop = bool(view, 'turntable') || grainAnimated ? 'always' : 'demand';
+  const loop = bool(view, 'turntable') || grainAnimated || moving ? 'always' : 'demand';
 
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();

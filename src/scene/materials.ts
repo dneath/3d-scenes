@@ -8,6 +8,7 @@ import {
   FrontSide,
   MeshPhysicalMaterial,
   Vector2,
+  Vector3,
   type BufferGeometry,
   type IUniform,
 } from 'three';
@@ -15,7 +16,7 @@ import { createRng, hashString } from '../lib/rng';
 import { mixHex, samplePalette, type RGB } from '../lib/color';
 import type { GenItem } from '../generators';
 import { bool, num, str, type Values } from '../state/params';
-import { PATTERN_FN_GLSL, PATTERN_INDEX, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
+import { MOTION_VERTEX_GLSL, PATTERN_FN_GLSL, PATTERN_INDEX, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 import { FINISHES } from '../state/sections';
 
 export type PatternUniforms = {
@@ -35,6 +36,16 @@ export type PatternUniforms = {
   sfRim: IUniform<number>;
   sfRimColor: IUniform<Color>;
   sfRimPower: IUniform<number>;
+  sfEdgeLight: IUniform<number>;
+  sfEdgeColor: IUniform<Color>;
+  sfPatFlow: IUniform<number>;
+  sfPatOrbit: IUniform<Vector2>;
+  sfTime: IUniform<number>;
+  sfWave: IUniform<number>;
+  sfWaveFreq: IUniform<number>;
+  sfWaveDir: IUniform<Vector3>;
+  sfWaveAxis: IUniform<Vector3>;
+  sfWavePhase: IUniform<number>;
 };
 
 export type SurfaceMaterial = MeshPhysicalMaterial & { userData: { sf: PatternUniforms; surface: true } };
@@ -57,6 +68,16 @@ export function createPatternUniforms(): PatternUniforms {
     sfRim: { value: 0 },
     sfRimColor: { value: new Color('#ffffff') },
     sfRimPower: { value: 2.5 },
+    sfEdgeLight: { value: 0 },
+    sfEdgeColor: { value: new Color('#ffffff') },
+    sfPatFlow: { value: 0 },
+    sfPatOrbit: { value: new Vector2() },
+    sfTime: { value: 0 },
+    sfWave: { value: 0 },
+    sfWaveFreq: { value: 0.1 },
+    sfWaveDir: { value: new Vector3(1, 0, 0) },
+    sfWaveAxis: { value: new Vector3(0, 1, 0) },
+    sfWavePhase: { value: 0 },
   };
 }
 
@@ -65,11 +86,15 @@ export function createSurfaceMaterial(): SurfaceMaterial {
   const sf = createPatternUniforms();
   mat.userData = { sf, surface: true };
   mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
-  mat.customProgramCacheKey = () => 'seedform-surface-v2';
+  mat.customProgramCacheKey = () => 'seedform-surface-v3';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${MOTION_VERTEX_GLSL}\n#ifdef SF_EDGE\nattribute float edge;\nvarying float vSfEdge;\n#endif`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nvec3 sfDisp = sfMotion(position, objectNormal);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += sfDisp;\n#ifdef SF_EDGE\nvSfEdge = edge;\n#endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}`)
+      .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}\n#ifdef SF_EDGE\nvarying float vSfEdge;\n#endif`)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -102,7 +127,14 @@ export function createSurfaceMaterial(): SurfaceMaterial {
           // Fresnel edge glow: strongest where the surface turns away from the camera.
           float sfFacing = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
           totalEmissiveRadiance += sfRimColor * pow(1.0 - sfFacing, sfRimPower) * sfRim;
-        }`,
+        }
+        #ifdef SF_EDGE
+        if (sfEdgeLight > 0.0) {
+          // A lit line along rounded ribbon edges, a touch brighter where the edge turns from the camera.
+          float sfEdgeFacing = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+          totalEmissiveRadiance += sfEdgeColor * sfEdgeLight * smoothstep(0.3, 1.0, vSfEdge) * (0.6 + 0.4 * (1.0 - sfEdgeFacing));
+        }
+        #endif`,
       );
   };
   return mat;
@@ -320,8 +352,20 @@ export function applySurface(
   const cut = bool(pattern, 'cutout') && paint.patterned;
   const side = item.doubleSided || cut || transparent ? DoubleSide : FrontSide;
 
-  if (mat.vertexColors !== vertexColors || mat.flatShading !== flat || mat.transparent !== transparent || mat.side !== side) {
+  const edged = !!item.geometry.getAttribute('edge');
+  if (
+    mat.vertexColors !== vertexColors ||
+    mat.flatShading !== flat ||
+    mat.transparent !== transparent ||
+    mat.side !== side ||
+    (mat.defines?.SF_EDGE !== undefined) !== edged
+  ) {
     mat.needsUpdate = true;
+  }
+  if (edged) mat.defines = { ...mat.defines, SF_EDGE: '' };
+  else if (mat.defines?.SF_EDGE !== undefined) {
+    const { SF_EDGE: _drop, ...rest } = mat.defines;
+    mat.defines = rest;
   }
   mat.vertexColors = vertexColors;
   mat.flatShading = flat;
@@ -383,6 +427,8 @@ export function applySurface(
   sf.sfRim.value = num(base, 'rimGlow', 0);
   sf.sfRimColor.value.set(paint.rimHex);
   sf.sfRimPower.value = num(base, 'rimPower', 2.5);
+  sf.sfEdgeLight.value = num(base, 'edgeLight', 0);
+  sf.sfEdgeColor.value.set(str(base, 'edgeColor', '#ffffff'));
 }
 
 export function createWaterMaterial(color: string): MeshPhysicalMaterial {
