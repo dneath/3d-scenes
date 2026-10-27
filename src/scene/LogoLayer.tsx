@@ -123,6 +123,8 @@ export function LogoLayer() {
   const duration = useDoc((d) => num(d.motion, 'duration', 12));
   const hover = moving ? num(vals, 'hover', 0.35) : 0;
   const phase = useRef(0);
+  // The lift eases to its target, so the logo glides forward or back as the camera moves rather than jumping.
+  const liftNow = useRef(lift);
   const lastTarget = useRef(new Vector3());
   const place = useRef<(camera: Camera, target: Vector3) => void>(() => {});
   place.current = (camera, t) => {
@@ -130,7 +132,7 @@ export function LogoLayer() {
     if (!g) return;
     lastTarget.current.copy(t);
     // Lifted toward the camera past the forms under it; the size below follows the new distance, so it looks the same in the frame.
-    g.position.copy(camera.position).sub(t).normalize().multiplyScalar(lift).add(t);
+    g.position.copy(camera.position).sub(t).normalize().multiplyScalar(liftNow.current).add(t);
     g.quaternion.copy(camera.quaternion);
     if (turn) g.rotateY(turn);
     const short = isPerspective(camera)
@@ -154,7 +156,13 @@ export function LogoLayer() {
     [],
   );
 
-  useFrame(({ camera, controls, clock }) => {
+  useFrame(({ camera, controls, clock, invalidate }, delta) => {
+    const gap = lift - liftNow.current;
+    if (Math.abs(gap) > 1e-4) {
+      liftNow.current += gap * (1 - Math.exp(-Math.min(0.1, delta) * 10));
+      if (Math.abs(lift - liftNow.current) > 1e-3) invalidate();
+      else liftNow.current = lift;
+    }
     if (moving && !motionHeld()) phase.current = loopPhase(clock.elapsedTime, duration);
     place.current(camera, (controls as OrbitControlsImpl | null)?.target ?? fallback);
   });

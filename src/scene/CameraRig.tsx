@@ -34,6 +34,11 @@ function Rig() {
   const camera = useThree((s) => s.camera) as PerspImpl | OrthoImpl;
   const invalidate = useThree((s) => s.invalidate);
   const controls = useRef<OrbitControlsImpl>(null);
+  const lastLive = useRef(0);
+  // An orbit runs drag → glide (damping eases it to a stop) → idle. The pose is saved once the glide ends.
+  const phase = useRef<'idle' | 'drag' | 'glide'>('idle');
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
   const view = useStore((s) => s.doc.view);
   const request = useStore((s) => s.cameraRequest);
   const setCamera = useStore((s) => s.setCamera);
@@ -50,6 +55,14 @@ function Rig() {
     const p: CameraPose = { position: camera.position.toArray() as [number, number, number], target: target.toArray() as [number, number, number] };
     if (!isPerspective(camera)) p.height = (camera.top - camera.bottom) / camera.zoom;
     return p;
+  };
+
+  const rest = () => {
+    const c = controls.current;
+    phase.current = 'idle';
+    if (!c) return;
+    setCamera(pose(c.target));
+    useSceneInfo.getState().setLivePose(null);
   };
 
   const fitOrtho = (cam: OrthoImpl, radius: number) => {
@@ -137,10 +150,30 @@ function Rig() {
       maxZoom={2000}
       autoRotate={bool(view, 'turntable')}
       autoRotateSpeed={num(view, 'turntableSpeed', 0.8) * 2}
-      onEnd={() => {
+      onStart={() => {
+        phase.current = 'drag';
+        clearTimeout(settle.current);
+      }}
+      onChange={() => {
         const c = controls.current;
         if (!c) return;
-        setCamera(pose(c.target));
+        if (phase.current === 'glide') {
+          clearTimeout(settle.current);
+          settle.current = setTimeout(rest, 150);
+        }
+        // Only your own orbit and the turntable count as live; a look or undo placing the camera does not.
+        if (phase.current === 'idle' && !c.autoRotate) return;
+        // With a logo on, share the moving pose a few times a second so the logo can stay clear while you orbit.
+        if (!useStore.getState().doc.logo.enabled) return;
+        const now = performance.now();
+        if (now - lastLive.current < 120) return;
+        lastLive.current = now;
+        useSceneInfo.getState().setLivePose(pose(c.target));
+      }}
+      onEnd={() => {
+        phase.current = 'glide';
+        clearTimeout(settle.current);
+        settle.current = setTimeout(rest, 150);
       }}
     />
   );

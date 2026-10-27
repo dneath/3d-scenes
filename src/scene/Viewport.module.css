@@ -203,3 +203,32 @@
     display: none;
   }
 }
+
+/* Title-safe area: keep text and key detail inside it when the image is cropped by a device or player. */
+.safeArea {
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed rgba(255, 255, 255, 0.5);
+  mix-blend-mode: difference;
+}
+
+/* The logo's clear space at its exact size in the frame. */
+.clearSpace {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border: 1px dashed var(--ember);
+  border-radius: 2px;
+}
+
+.guideLabel {
+  position: absolute;
+  top: -1.4em;
+  left: 0;
+  font: 500 10px/1 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ember);
+  white-space: nowrap;
+}

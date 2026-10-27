@@ -1,6 +1,6 @@
 # Task: refine Coral Podium, Arch Gallery and Strata Glass
 
-**Status:** noted for later. These three looks work but still read weaker than their references.
+**Status:** done. Glass roles (clear, frosted, shell, gel), Glass tint, palette-sliced arch and sphere slots, a lit niche, the slim glass arch band, translucent strata bands in wavy ribbed casings, and retuned cameras and palettes. Previews regenerated. The notes below are the brief it worked from.
 
 ## Coral Podium (Stage → Podium)
 

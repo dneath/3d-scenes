@@ -34,11 +34,25 @@ export type LoopBake = { clip: AnimationClip | null; clones: BufferGeometry[]; n
 
 const TAU = Math.PI * 2;
 
-/** CPU twin of MOTION_VERTEX_GLSL's sfMotion: the displacement at loop phase t. */
-function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, out: Vector3) {
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const _rel = new Vector3();
+
+/** CPU twin of MOTION_VERTEX_GLSL's sfMotion: the displacement at loop phase t (`world` places p for the logo calm). */
+function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, out: Vector3, world: Matrix4) {
   out.set(0, 0, 0);
   const ph = sf.sfWavePhase.value;
-  const wob = sf.sfWobble.value;
+  let calm = 1;
+  const R = sf.sfLogoR.value;
+  if (R > 0) {
+    _rel.copy(p).applyMatrix4(world).sub(sf.sfLogoCenter.value);
+    const along = _rel.dot(sf.sfLogoAxis.value);
+    _rel.addScaledVector(sf.sfLogoAxis.value, -along);
+    calm = smooth(R * 0.9, R * 1.9, _rel.length());
+  }
+  const wob = sf.sfWobble.value * calm;
   if (wob > 0) {
     const k3x = 0.62, k3y = 0.55, k3z = -0.56;
     const k4x = -0.35, k4y = 0.8, k4z = 0.48;
@@ -51,7 +65,7 @@ function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, ou
     const w = wob * (0.62 * Math.sin(a3) + 0.38 * Math.sin(a4));
     out.addScaledVector(n, w);
   }
-  const wave = sf.sfWave.value;
+  const wave = sf.sfWave.value * calm;
   if (wave > 0) {
     const k1 = sf.sfWaveDir.value;
     const k2 = new Vector3(-k1.z, 0.45, k1.x).normalize();
@@ -166,7 +180,7 @@ export function bakeLoop(meshes: MeshLink[], groups: GroupLink[], opts: { durati
         pv.fromBufferAttribute(pos, i);
         if (nor) nv.fromBufferAttribute(nor, i).normalize();
         else nv.set(0, 0, 0);
-        displacement(pv, nv, k / keys, sf, dv);
+        displacement(pv, nv, k / keys, sf, dv, link.live.matrixWorld);
         arr[i * 3] = dv.x;
         arr[i * 3 + 1] = dv.y;
         arr[i * 3 + 2] = dv.z;

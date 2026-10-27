@@ -174,6 +174,31 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
 }
 
 /**
+ * How far the logo must come toward the camera to sit in front of everything that
+ * crosses its outline, from a sample of at most `maxSamples` points. Used while the
+ * camera moves (orbit, turntable), when rebuilding the clearance would be too slow:
+ * the logo floats forward instead, and pieces settle around it when the camera stops.
+ */
+export function liftAt(items: GenItem[], ko: KeepOut, composition: Matrix4, maxSamples = 60000): number {
+  const total = items.reduce((n, it) => n + (it.role === 'water' ? 0 : it.geometry.getAttribute('position').count), 0);
+  const stride = Math.max(1, Math.ceil(total / maxSamples));
+  const margin = ko.half + ko.clear * 0.3;
+  const q = new Vector3();
+  let lift = 0;
+  for (const item of items) {
+    if (item.role === 'water') continue;
+    const world = composition.clone().multiply(itemMatrix(item));
+    const pos = item.geometry.getAttribute('position') as BufferAttribute;
+    for (let i = 0; i < pos.count; i += stride) {
+      q.fromBufferAttribute(pos, i).applyMatrix4(world);
+      const d = ko.depth(q);
+      if (d + margin > lift && ko.footprint(q) < ko.clear * 0.5) lift = d + margin;
+    }
+  }
+  return ko.placement.ortho ? lift : Math.min(lift, ko.planeDistance * 0.6);
+}
+
+/**
  * Rigid pieces keep their shape. A group (pieces sharing `group`, such as a
  * glass block and the bands inside it) moves as one: if any of its points sits
  * over the logo's clear space and in front of the logo's back, the whole group

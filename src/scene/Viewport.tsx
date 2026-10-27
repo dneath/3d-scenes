@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 're
 import { Canvas } from '@react-three/fiber';
 import { useStore } from '../state/store';
 import { aspectRatio } from '../state/doc';
-import { bool, str } from '../state/params';
+import { bool, num, str } from '../state/params';
+import { parseLogo } from '../logo/ingest';
+import { SAMPLE_LOGO } from '../logo/sample';
 import { GENERATORS } from '../generators';
 import { intakeFile } from '../lib/intake';
 import { SceneContents } from './SceneContents';
@@ -116,7 +118,7 @@ export function Viewport() {
         >
           <ArrowsClockwiseIcon /> Turntable
         </Button>
-        <Button type="button" variant="outline" size="sm" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Thirds guides (G)">
+        <Button type="button" variant="outline" size="sm" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Guides: thirds, title-safe area and the logo's clear space (G)">
           <GridNineIcon /> Guides
         </Button>
         <span className={styles.spacer} />
@@ -151,7 +153,7 @@ export function Viewport() {
             <LogoLayer />
             <Effects />
           </Canvas>
-          <Marks guides={guides} />
+          <Marks guides={guides} box={box} />
         </div>
         {dragging ? (
           <div className={styles.dropOverlay}>
@@ -173,8 +175,17 @@ export function Viewport() {
   );
 }
 
-/** Registration marks and edge rulers: the frame the export will crop to. */
-function Marks({ guides }: { guides: boolean }) {
+/** Registration marks and edge rulers: the frame the export will crop to. Guides add thirds, the title-safe area and the logo's clear space. */
+function Marks({ guides, box }: { guides: boolean; box: { w: number; h: number } }) {
+  const logoVals = useStore((s) => s.doc.logo);
+  const logoFile = useStore((s) => s.doc.logoFile);
+  const logo = guides && bool(logoVals, 'enabled') ? parseLogo(logoFile?.text ?? SAMPLE_LOGO) : null;
+  let clear: { w: number; h: number } | null = null;
+  if (logo && !logo.strokeOnly) {
+    const unit = num(logoVals, 'size', 0.22) * Math.min(box.w, box.h);
+    const pad = num(logoVals, 'clearance', 0.5) * logo.height * unit;
+    clear = { w: logo.width * unit + pad * 2, h: logo.height * unit + pad * 2 };
+  }
   return (
     <div className={styles.marks} aria-hidden="true">
       <span className={`${styles.corner} ${styles.tl}`} />
@@ -184,6 +195,12 @@ function Marks({ guides }: { guides: boolean }) {
       <span className={styles.rulerTop} />
       <span className={styles.rulerLeft} />
       {guides ? <span className={styles.thirds} /> : null}
+      {guides ? <span className={styles.safeArea} /> : null}
+      {clear ? (
+        <span className={styles.clearSpace} style={{ width: clear.w, height: clear.h }}>
+          <span className={styles.guideLabel}>Logo clear space</span>
+        </span>
+      ) : null}
     </div>
   );
 }

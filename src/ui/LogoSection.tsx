@@ -2,7 +2,7 @@
 // sits in the scene. The file is stored in the document, so saved looks and
 // look files keep it; nothing is uploaded anywhere.
 import { useRef, useState } from 'react';
-import { UploadSimpleIcon } from '@phosphor-icons/react';
+import { MagnifyingGlassIcon, ShuffleIcon, UploadSimpleIcon } from '@phosphor-icons/react';
 import { Button } from '../toolcraft/ui';
 import { useStore } from '../state/store';
 import { MAX_LOGO_BYTES } from '../state/doc';
@@ -11,6 +11,7 @@ import { parseLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
 import { Note, Row, Section } from './Section';
 import { ParamList } from './controls/ParamList';
+import { CLEAR_RATIO, findClearerSeed, measureLegibility, type Legibility } from '../logo/legibility';
 
 export function LogoSection() {
   const values = useStore((s) => s.doc.logo);
@@ -19,6 +20,35 @@ export function LogoSection() {
   const edit = useStore((s) => s.edit);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [legibility, setLegibility] = useState<Legibility | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
+  const seed = useStore((s) => s.doc.seed);
+  const [checkedSeed, setCheckedSeed] = useState<number | null>(null);
+  const [searched, setSearched] = useState<'moved' | 'stayed' | null>(null);
+  const check = async () => {
+    setChecking('check');
+    setSearched(null);
+    try {
+      setLegibility(await measureLegibility());
+      setCheckedSeed(useStore.getState().doc.seed);
+    } finally {
+      setChecking(null);
+    }
+  };
+  const findSeed = async () => {
+    setChecking('find');
+    try {
+      const best = await findClearerSeed(12, (n) => setChecking(`find:${n}`));
+      if (best) {
+        setLegibility(best.legibility);
+        setCheckedSeed(best.seed);
+        setSearched(best.moved ? 'moved' : 'stayed');
+      }
+    } finally {
+      setChecking(null);
+    }
+  };
+  const fresh = legibility && checkedSeed === seed;
   const parsed = parseLogo(file?.text ?? SAMPLE_LOGO);
   const fills = parsed?.layers.length ?? 0;
 
@@ -64,6 +94,33 @@ export function LogoSection() {
         {file ? `${file.name} · ${fills} ${fills === 1 ? 'color' : 'colors'}` : 'Using the sample mark until you add yours.'} It stays put on every seed and look, and saves with the look.
       </Note>
       {error ? <Note tone="error">{error}</Note> : null}
+      {values.enabled === true ? (
+        <>
+          <Row>
+            <div className="flex gap-1.5">
+              <Button type="button" variant="outline" size="sm" loading={checking === 'check'} disabled={!!checking} onClick={check}>
+                <MagnifyingGlassIcon /> Check contrast
+              </Button>
+              <Button type="button" variant="outline" size="sm" loading={!!checking?.startsWith('find')} disabled={!!checking} onClick={findSeed}>
+                <ShuffleIcon /> Find a clearer seed
+              </Button>
+            </div>
+          </Row>
+          <Note>
+            {checking?.startsWith('find:')
+              ? `Trying seed ${checking.slice(5)} of 12…`
+              : checking
+                ? 'Measuring…'
+                : fresh
+                ? searched === 'stayed' && legibility.ratio < CLEAR_RATIO
+                  ? `No nearby seed reads better; contrast stays near ${legibility.ratio.toFixed(1)}:1. The colors are what's close here: try another face color, the Light treatment, or a darker or lighter backdrop.`
+                  : legibility.ratio >= CLEAR_RATIO
+                    ? `Contrast ${legibility.ratio.toFixed(1)}:1 against what's behind it. Reads clearly.${searched === 'moved' ? ` Moved to seed ${seed}.` : ''}`
+                    : `Contrast ${legibility.ratio.toFixed(1)}:1 against what's behind it, under the 3:1 a graphic needs.${searched === 'moved' ? ` Seed ${seed} was the clearest nearby.` : ''} Try a clearer seed, another face color, or the Light treatment.`
+                : 'Measures the logo against what sits right behind it, by the WCAG 3:1 bar for graphics.'}
+          </Note>
+        </>
+      ) : null}
     </Section>
   );
 }

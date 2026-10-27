@@ -13,7 +13,7 @@ export const SHORTCUTS: [string, string][] = [
   ['1 – 9, 0', 'Switch shape generator'],
   ['F', 'Frame the composition'],
   ['T', 'Turntable on / off'],
-  ['G', 'Thirds guides'],
+  ['G', 'Guides: thirds, title-safe area, logo clear space'],
   ['P', 'Pin frame to contact sheet'],
   ['E', 'Save 4K PNG'],
   ['H', 'Hide / show panels'],

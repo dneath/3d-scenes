@@ -4,8 +4,8 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 ## Next up
 
-- **Refine Coral Podium, Arch Gallery and Strata Glass.** They work but still read weaker than their references: glass tint and frost, gold and bubble materials, depth layering, the gallery's room and arch, translucent strata bands. Task note: [docs/tasks/refine-podium-gallery-strata.md](docs/tasks/refine-podium-gallery-strata.md).
-- **Logo, phase 2.** The logo itself is in (see README). Next: a per-seed check that skips seeds where forms crowd the logo, safe-area guides, the ripple easing off near the logo, keep-out that follows the camera live while orbiting or on turntable, and a wallpaper-pack export (one logo, several looks and aspects in one go). Then the expressive integrations: ribbons that weave through counters, cloth draped over the mark, cut-ins. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
+- **Logo, expressive integrations.** Phase 2 shipped (contrast check and clearer-seed search, guides, ripple calm, live keep-out, wallpaper pack). Next: ribbons that weave through the logo's counters, cloth draped over the mark, cut-ins where the logo is carved out of a form, and a sharper flat logo from a multi-channel distance field. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
+- **Wallpaper pack follow-ups.** Pick which looks go in (not just one or all), add per-device presets (exact phone and monitor sizes), and reframe per aspect so wide frames don't crop the composition's base.
 
 ## Make it feel more like Spline
 
@@ -65,6 +65,5 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 ## Quality and performance
 
 - Generate geometry in a Web Worker so heavy settings never block the UI.
-- Drop render resolution while orbiting and refine when the camera settles.
 - Full keyboard control of the camera, and a text description of the scene for screen readers.
 - Visual regression tests that render each Look and compare against stored frames.

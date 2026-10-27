@@ -55,11 +55,24 @@ uniform vec3 sfWaveAxis;
 uniform float sfWavePhase;
 uniform float sfWobble;
 uniform float sfWobbleFreq;
+uniform vec3 sfLogoCenter;
+uniform vec3 sfLogoAxis;
+uniform float sfLogoR;
 vec3 sfMotion(vec3 p, inout vec3 n) {
   if (sfWave <= 0.0 && sfWobble <= 0.0) return vec3(0.0);
   const float TAU = 6.28318530718;
+  // Near a logo the movement settles, so nothing ripples into its clear space:
+  // full motion beyond about two logo radii from its view axis, none on it.
+  float calm = 1.0;
+  if (sfLogoR > 0.0) {
+    vec3 rel = (modelMatrix * vec4(p, 1.0)).xyz - sfLogoCenter;
+    float d = length(rel - sfLogoAxis * dot(rel, sfLogoAxis));
+    calm = smoothstep(sfLogoR * 0.9, sfLogoR * 1.9, d);
+  }
+  float wobbleAmp = sfWobble * calm;
+  float waveAmp = sfWave * calm;
   vec3 disp = vec3(0.0);
-  if (sfWobble > 0.0) {
+  if (wobbleAmp > 0.0) {
     // Breathing: the surface swells and settles along its own normal, two
     // crossing waves at one and two cycles per loop, like a membrane.
     vec3 k3 = normalize(vec3(0.62, 0.55, -0.56));
@@ -68,21 +81,21 @@ vec3 sfMotion(vec3 p, inout vec3 n) {
     float f4 = sfWobbleFreq * 1.47;
     float a3 = TAU * (dot(p, k3) * f3 - sfTime + sfWavePhase);
     float a4 = TAU * (dot(p, k4) * f4 + 2.0 * sfTime + sfWavePhase * 2.3);
-    float w = sfWobble * (0.62 * sin(a3) + 0.38 * sin(a4));
-    vec3 gw = sfWobble * TAU * (0.62 * cos(a3) * f3 * k3 + 0.38 * cos(a4) * f4 * k4);
+    float w = wobbleAmp * (0.62 * sin(a3) + 0.38 * sin(a4));
+    vec3 gw = wobbleAmp * TAU * (0.62 * cos(a3) * f3 * k3 + 0.38 * cos(a4) * f4 * k4);
     vec3 nw = normalize(n);
     disp += nw * w;
     n = normalize(nw - (gw - nw * dot(gw, nw)));
   }
-  if (sfWave <= 0.0) return disp;
+  if (waveAmp <= 0.0) return disp;
   vec3 k1 = sfWaveDir;
   vec3 k2 = normalize(vec3(-sfWaveDir.z, 0.45, sfWaveDir.x));
   float s1 = sfWaveFreq;
   float s2 = sfWaveFreq * 1.63;
   float a1 = TAU * (dot(p, k1) * s1 - sfTime + sfWavePhase);
   float a2 = TAU * (dot(p, k2) * s2 + 2.0 * sfTime + sfWavePhase * 1.7);
-  float d = sfWave * (0.72 * sin(a1) + 0.28 * sin(a2));
-  vec3 g = sfWave * TAU * (0.72 * cos(a1) * s1 * k1 + 0.28 * cos(a2) * s2 * k2);
+  float d = waveAmp * (0.72 * sin(a1) + 0.28 * sin(a2));
+  vec3 g = waveAmp * TAU * (0.72 * cos(a1) * s1 * k1 + 0.28 * cos(a2) * s2 * k2);
   vec3 nn = normalize(n);
   n = normalize(nn - g * dot(sfWaveAxis, nn));
   return disp + sfWaveAxis * d;

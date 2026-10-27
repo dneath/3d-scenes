@@ -16,7 +16,7 @@ import { loopPhase, motionHeld, registerMotion } from './motion';
 import { logoDepth, parseLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
 import { placeLogo } from '../logo/place';
-import { clearForLogo, makeKeepOut } from '../logo/keepout';
+import { clearForLogo, liftAt, makeKeepOut } from '../logo/keepout';
 
 const DEG = Math.PI / 180;
 
@@ -96,25 +96,46 @@ export function SceneContents() {
   // Make room for the logo: generated forms leave its keep-out (see src/logo/keepout.ts).
   const cameraPose = useDoc((d) => d.camera);
   const view = useDoc((d) => d.view);
-  const cleared = useMemo(() => {
-    const placed = items.map((it, i) => ({ ...it, geometry: painted.geometries[i] ?? it.geometry }));
-    if (!logo) return { items: placed, clones: [], lift: 0 };
-    try {
-      const ko = makeKeepOut(logo, placeLogo({ camera: cameraPose, view, logo: logoVals }), logoDepth(logoVals), num(logoVals, 'clearance', 0.5));
-      const toWorld = new Matrix4().compose(
+  const toWorld = useMemo(
+    () =>
+      new Matrix4().compose(
         new Vector3(0, num(composition, 'lift', 0), 0),
         new Quaternion().setFromEuler(new Euler(num(composition, 'rotX') * DEG, num(composition, 'rotY') * DEG, num(composition, 'rotZ') * DEG)),
         new Vector3().setScalar(num(composition, 'scale', 1)),
-      );
+      ),
+    [composition],
+  );
+  const keepOutFor = (pose: typeof cameraPose) =>
+    logo ? makeKeepOut(logo, placeLogo({ camera: pose, view, logo: logoVals }), logoDepth(logoVals), num(logoVals, 'clearance', 0.5)) : null;
+  const ko = useMemo(() => keepOutFor(cameraPose), [logo, cameraPose, view, logoVals]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cleared = useMemo(() => {
+    const placed = items.map((it, i) => ({ ...it, geometry: painted.geometries[i] ?? it.geometry }));
+    if (!ko) return { items: placed, clones: [], lift: 0 };
+    try {
       return clearForLogo(placed, ko, toWorld);
     } catch (err) {
       console.error('Logo keep-out failed', err);
       return { items: placed, clones: [], lift: 0 };
     }
-  }, [items, painted, logo, cameraPose, view, logoVals, composition]);
+  }, [items, painted, ko, toWorld]);
   useEffect(() => () => cleared.clones.forEach((g) => g.dispose()), [cleared]);
+
+  // While the camera moves, rebuilding the clearance would stutter: the logo floats forward past
+  // whatever crosses it instead, and the pieces settle around it once the camera rests. The ripple's
+  // calm zone follows the live camera too, so it stays around the logo as the view turns.
   const setLogoLift = useSceneInfo((s) => s.setLogoLift);
-  useLayoutEffect(() => setLogoLift(cleared.lift), [cleared, setLogoLift]);
+  const livePose = useSceneInfo((s) => s.livePose);
+  useLayoutEffect(() => {
+    const live = livePose && logo ? keepOutFor(livePose) : null;
+    setLogoLift(live ? liftAt(cleared.items, live, toWorld) : cleared.lift);
+    const k = live ?? ko;
+    if (k)
+      materials.forEach((m) => {
+        const sf = (m as SurfaceMaterial).userData.sf;
+        sf.sfLogoCenter.value.copy(k.placement.center);
+        sf.sfLogoAxis.value.copy(k.placement.normal);
+      });
+  }, [cleared, livePose, logo, toWorld, setLogoLift, ko, materials]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const special = useMemo(() => {
     const map = new Map<number, Material>();
@@ -189,6 +210,11 @@ export function SceneContents() {
       sf.sfWavePhase.value = ((items[i]?.index ?? i) * 0.173) % 1;
       sf.sfWobble.value = wobble;
       sf.sfWobbleFreq.value = 2.2 / radius;
+      sf.sfLogoR.value = ko ? ko.radius : 0;
+      if (ko) {
+        sf.sfLogoCenter.value.copy(ko.placement.center);
+        sf.sfLogoAxis.value.copy(ko.placement.normal);
+      }
       if (!moving) {
         sf.sfTime.value = 0;
         sf.sfPatFlow.value = 0;
@@ -205,7 +231,7 @@ export function SceneContents() {
       });
     }
     invalidate();
-  }, [motion, moving, radius, materials, fuzzMaterials, items, invalidate]);
+  }, [motion, moving, radius, materials, fuzzMaterials, items, ko, invalidate]);
 
   const update = useRef<(t: number) => void>(() => {});
   update.current = (t: number) => {

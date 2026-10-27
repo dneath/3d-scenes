@@ -4,7 +4,7 @@ import { defaultDoc } from '../state/doc';
 import { buildLogoGeometry, parseLogo } from './ingest';
 import { SAMPLE_LOGO } from './sample';
 import { placeLogo } from './place';
-import { clearForLogo, makeKeepOut } from './keepout';
+import { clearForLogo, liftAt, makeKeepOut } from './keepout';
 
 // A ring with an even-odd hole and a leaf, in a 120-unit box: the ring spans 6..114,
 // so its center is 60 and one unit-space length is 108 px.
@@ -82,5 +82,21 @@ describe('logo keep-out', () => {
     expect(items[0].geometry).toBe(ball);
     const c = new Vector3(...items[0].position!);
     expect(ko.footprint(c)).toBeGreaterThanOrEqual(ko.clear + 0.6 - 1e-6);
+  });
+
+  it('measures the lift for a live camera without reshaping anything', () => {
+    const sheet = new PlaneGeometry(24, 16, 120, 80);
+    const items = [{ geometry: sheet, position: [0, 0, 1.2] as [number, number, number], t: 0, index: 0 }];
+    const before = Float32Array.from(sheet.getAttribute('position').array);
+    // From the saved camera the sheet is in front of the logo, so it lifts past it.
+    const front = liftAt(items, ko, new Matrix4());
+    expect(front - ko.half).toBeGreaterThan(1.2);
+    expect(front).toBeLessThanOrEqual(ko.planeDistance * 0.6 + 1e-6);
+    // Orbit round to look from behind: the same sheet is now behind the logo, so it stays put.
+    const [x, y, z] = doc.camera.position;
+    const [tx, , tz] = doc.camera.target;
+    const behind = makeKeepOut(logo, placeLogo({ ...doc, camera: { ...doc.camera, position: [2 * tx - x, y, 2 * tz - z] } }), 0.2, 0.5);
+    expect(liftAt(items, behind, new Matrix4())).toBe(0);
+    expect(Array.from(sheet.getAttribute('position').array)).toEqual(Array.from(before));
   });
 });

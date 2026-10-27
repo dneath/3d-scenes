@@ -1,6 +1,6 @@
 # Task: a logo as the central element
 
-**Status:** P0 and most of P1 shipped. Ripple attenuation near the logo and P2–P3 remain (see BACKLOG). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
+**Status:** P0–P2 shipped. P3, the expressive integrations, remains (see BACKLOG). **Research:** [Logo in procedural 3D scenes](../research/logo-in-procedural-3d-scenes.md).
 
 ## Goal
 
@@ -34,5 +34,9 @@ Add your own logo to any scene as its central element, alongside the generated f
 - Ingestion, placement, the Logo panel, treatments (Flat, Extruded, Light, Glass, plus a Turn to show depth), the brand-exact face pass, and per-look persistence (the logo travels with saved looks and carries across starting looks).
 - **Sheets are not dented.** The first build pushed ribbon and cloth points behind the logo along the view ray. In renders it read as a crater with stepped walls. Instead, sheets, ribbons, tubes and blobs keep their shape, and the logo comes forward along the view axis until it is in front of whatever crosses its outline, scaled by distance so its size in the frame is unchanged (`lift` in `src/logo/keepout.ts`).
 - Terrain parts in a valley whose width grows with its depth and whose dip eases off with distance behind the logo, so there are no walls. Still-life pieces slide aside within the logo plane.
-- The keep-out is computed from the saved camera pose and refreshed when an orbit ends. During a drag or turntable the logo follows the live camera while forms keep the last clearance.
+- The keep-out is computed from the saved camera pose and refreshed when an orbit ends. During a drag or turntable, forms keep the last clearance (reshaping them every frame would stutter) while the logo's lift is re-measured against the live camera about eight times a second (`liftAt`), and eases to it, so it stays in front of whatever crosses it from any angle.
+- **Ripple attenuation** is a smooth falloff around the logo's view axis in the motion shader (and its CPU twin for 3D export): full ripple and wobble beyond about twice the logo's radius, none at its edge.
+- **The per-seed gate became a contrast check you run.** Retrying seeds automatically fought the look: the composition is what you chose the seed for, and the geometric keep-out already guarantees nothing covers the logo. What remained was legibility. Check contrast photographs the frame and takes the median luminance of a thin ring just outside the outline (from the logo's distance field), then reports the WCAG contrast ratio of the face colors against it; 3:1 is the bar for graphics (WCAG 1.4.11). Find a clearer seed tries the next twelve seeds and moves only for a gain of 0.25 or more; otherwise it says the colors are the limit and suggests a face color, the Light treatment or a different backdrop.
+- **Guides** (G) add the title-safe area (90% of the frame) and the logo's clear space to the thirds.
+- **Wallpaper pack** renders one logo across your scene or every starting look, in up to five frame shapes, at full quality into a single .zip, then restores your scene without adding undo steps.
 

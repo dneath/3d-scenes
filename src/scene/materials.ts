@@ -49,6 +49,10 @@ export type PatternUniforms = {
   sfWavePhase: IUniform<number>;
   sfWobble: IUniform<number>;
   sfWobbleFreq: IUniform<number>;
+  /** The logo's center and view axis in world space, and the radius around it where motion settles (0: no logo). */
+  sfLogoCenter: IUniform<Vector3>;
+  sfLogoAxis: IUniform<Vector3>;
+  sfLogoR: IUniform<number>;
 };
 
 export type SurfaceMaterial = MeshPhysicalMaterial & { userData: { sf: PatternUniforms; surface: true } };
@@ -83,6 +87,9 @@ export function createPatternUniforms(): PatternUniforms {
     sfWavePhase: { value: 0 },
     sfWobble: { value: 0 },
     sfWobbleFreq: { value: 0.3 },
+    sfLogoCenter: { value: new Vector3() },
+    sfLogoAxis: { value: new Vector3(0, 0, 1) },
+    sfLogoR: { value: 0 },
   };
 }
 
@@ -91,7 +98,7 @@ export function createSurfaceMaterial(): SurfaceMaterial {
   const sf = createPatternUniforms();
   mat.userData = { sf, surface: true };
   mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
-  mat.customProgramCacheKey = () => 'seedform-surface-v4';
+  mat.customProgramCacheKey = () => 'seedform-surface-v5';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf);
     shader.vertexShader = shader.vertexShader

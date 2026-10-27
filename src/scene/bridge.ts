@@ -4,6 +4,7 @@ import type { Camera, Group, OrthographicCamera, PerspectiveCamera, Scene, Textu
 import { Box3, Vector3 } from 'three';
 import type { EffectComposer } from 'postprocessing';
 import { create } from 'zustand';
+import type { CameraPose } from '../state/doc';
 
 type Bridge = {
   gl: WebGLRenderer | null;
@@ -56,6 +57,9 @@ type SceneInfo = {
   /** How far the logo sits in front of the camera target so the forms under it stay behind it. */
   logoLift: number;
   setLogoLift: (lift: number) => void;
+  /** The camera pose while it moves (orbit, turntable), throttled; null when it rests on the saved pose. */
+  livePose: CameraPose | null;
+  setLivePose: (pose: CameraPose | null) => void;
 };
 
 /** World-space bounds of the generated content, for stage placement, particles and framing. */
@@ -65,4 +69,6 @@ export const useSceneInfo = create<SceneInfo>((set) => ({
   setBounds: (bounds) => set((s) => ({ bounds, version: s.version + 1 })),
   logoLift: 0,
   setLogoLift: (logoLift) => set({ logoLift }),
+  livePose: null,
+  setLivePose: (livePose) => set({ livePose }),
 }));

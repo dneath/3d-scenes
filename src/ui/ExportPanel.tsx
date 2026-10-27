@@ -7,12 +7,14 @@ import { renderImage } from '../scene/renderImage';
 import type { ExportOptions, ModelFormat } from '../scene/exporters';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
-import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon } from '@phosphor-icons/react';
+import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon, ImagesIcon } from '@phosphor-icons/react';
 import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl, SwitchControl } from '../toolcraft/ui';
 import { Note, Row, Section } from './Section';
 import { toast } from './toast';
 import { intakeFile } from '../lib/intake';
 import { canEncodeVideoHere } from '../lib/capabilities';
+import { LOOKS } from '../state/looks';
+import { PACK_FRAMES } from '../scene/packFrames';
 import { bool, num } from '../state/params';
 
 const SIZES: [string, string][] = [
@@ -71,6 +73,11 @@ export function ExportPanel() {
   const [parallax, setParallax] = useState('0.5');
   const [webBackdrop, setWebBackdrop] = useState(doc.background.type !== 'transparent');
   const [webShadows, setWebShadows] = useState(bool(doc.lighting, 'shadows'));
+  const [packLooks, setPackLooks] = useState<'current' | 'all'>('current');
+  const [packAspects, setPackAspects] = useState<string[]>(['16:9', '9:16']);
+  const [packEdge, setPackEdge] = useState('2560');
+  const [packProgress, setPackProgress] = useState<string | null>(null);
+  const packCount = (packLooks === 'all' ? LOOKS.length : 1) * packAspects.length;
   const loopFor = (on: boolean) => (on && moving ? { duration: num(doc.motion, 'duration', 12), shapeKeys: Number(shapeKeys) } : null);
   const report = (what: string, blob: Blob, notes: string[]) => {
     toast(`Saved ${what} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
@@ -336,6 +343,68 @@ export function ExportPanel() {
           </Button>
         </Row>
         <Note>Open preview.html from the .zip to try it; README.md shows how to drop it into a site.</Note>
+      </Section>
+
+      <Section title="Wallpaper pack">
+        <Note>Your scene, or every starting look with your logo, in several frame shapes at once. The viewport steps through each one as it renders.</Note>
+        <Row>
+          <SegmentedControl
+            name="Looks"
+            value={packLooks}
+            options={[
+              { value: 'current', label: 'This scene' },
+              { value: 'all', label: `All ${LOOKS.length} looks` },
+            ]}
+            onValueChange={(v) => setPackLooks(v as 'current' | 'all')}
+          />
+        </Row>
+        {PACK_FRAMES.map((f) => (
+          <Toggle
+            key={f.aspect}
+            label={`${f.label} ${f.aspect}`}
+            checked={packAspects.includes(f.aspect)}
+            onChange={(on) => setPackAspects((a) => (on ? [...a, f.aspect] : a.filter((x) => x !== f.aspect)))}
+          />
+        ))}
+        <Row>
+          <SegmentedControl
+            name="Long edge"
+            value={packEdge}
+            options={[
+              { value: '1920', label: '1920' },
+              { value: '2560', label: '2560' },
+              { value: '3840', label: '3840' },
+            ]}
+            onValueChange={setPackEdge}
+          />
+        </Row>
+        <Note>
+          {packProgress ?? `${packCount} ${packCount === 1 ? 'image' : 'images'} as PNG in a .zip, held on the loop's first frame.`}
+        </Note>
+        <Row>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            loading={busy === 'pack'}
+            disabled={!!busy || packCount === 0}
+            onClick={() =>
+              run('pack', async () => {
+                const { renderWallpaperPack } = await import('../scene/wallpaperPack');
+                const blob = await renderWallpaperPack({
+                  looks: packLooks === 'all' ? LOOKS.map((l) => l.id) : null,
+                  aspects: packAspects,
+                  longEdge: Number(packEdge),
+                  onProgress: (done, total, label) => setPackProgress(`Rendering ${Math.min(done + 1, total)} of ${total}: ${label}`),
+                });
+                setPackProgress(null);
+                if ((await saveFile(`${slug(doc)}-wallpapers.zip`, blob)) === 'saved') toast(`Saved wallpaper pack · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+              }).finally(() => setPackProgress(null))
+            }
+          >
+            <ImagesIcon /> Save wallpaper pack
+          </Button>
+        </Row>
       </Section>
 
       <Section title="Look">

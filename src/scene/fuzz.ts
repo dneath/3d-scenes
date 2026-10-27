@@ -83,7 +83,7 @@ export function createFuzzMaterial(sf: PatternUniforms): FuzzMaterial {
   mat.defines = { USE_UV: '' };
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
-  mat.customProgramCacheKey = () => 'seedform-fuzz-v3';
+  mat.customProgramCacheKey = () => 'seedform-fuzz-v4';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf, fz);
     shader.vertexShader = shader.vertexShader
