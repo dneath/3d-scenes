@@ -49,7 +49,7 @@ export function environmentPixels(width = 512, turnRadians = 0): { data: Float32
 
 /** Encodes linear RGB as a flat (uncompressed) Radiance RGBE file. */
 export function encodeHDR({ data, width, height }: { data: Float32Array; width: number; height: number }): Uint8Array {
-  const header = new TextEncoder().encode(`#?RADIANCE\n# Made with Seedbed\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`);
+  const header = new TextEncoder().encode(`#?RADIANCE\n# Made with Formscape\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`);
   const out = new Uint8Array(header.length + width * height * 4);
   out.set(header, 0);
   let o = header.length;

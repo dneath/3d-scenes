@@ -16,7 +16,7 @@ import { LOCK_LABELS, type LockKey } from '../state/shuffle';
 import { SHORTCUTS } from './Shortcuts';
 import { exportPng } from './ExportPanel';
 import { toast } from './toast';
-import { SeedbedMark } from './SeedbedMark';
+import { FormscapeMark } from './FormscapeMark';
 
 export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -41,8 +41,8 @@ export function TopBar({ className }: { className?: string }) {
   return (
     <header className={cn('flex min-w-0 items-center gap-2 px-1', className)}>
       <div className="flex items-center gap-2 pr-2 pl-2">
-        <SeedbedMark className="size-5" />
-        <span className="text-sm font-semibold tracking-tight">Seedbed</span>
+        <FormscapeMark className="size-5" />
+        <span className="text-sm font-semibold tracking-tight">Formscape</span>
       </div>
       <div className="flex items-center gap-0.5">
         <IconButton label="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>

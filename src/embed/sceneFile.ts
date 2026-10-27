@@ -8,7 +8,8 @@ import { str } from '../state/params';
 import type { ImportedAssets, ModelMesh, ModelSource, SvgSource } from '../state/assets';
 
 export type SceneFile = {
-  format: 'seedbed-scene';
+  /** 'seedbed-scene' in files made before the rename to Formscape; still read. */
+  format: 'formscape-scene' | 'seedbed-scene';
   version: 1;
   doc: Doc;
   /** The editor's canvas width in pixels when exported: pixel-sized effects (grain, blur) scale against it. */
@@ -25,7 +26,7 @@ export function writeSceneFile(
   assets: Pick<ImportedAssets, 'source' | 'backgroundImage' | 'backgroundName'>,
   frameWidth?: number,
 ): SceneFile {
-  const out: SceneFile = { format: 'seedbed-scene', version: 1, doc, ...(frameWidth ? { frame: { width: Math.round(frameWidth) } } : {}), assets: {} };
+  const out: SceneFile = { format: 'formscape-scene', version: 1, doc, ...(frameWidth ? { frame: { width: Math.round(frameWidth) } } : {}), assets: {} };
   if (doc.generator === 'imported') {
     const src = assets.source;
     if (src.kind === 'svg') out.assets.svg = { name: src.name, text: src.text };
@@ -60,7 +61,7 @@ export type LoadedScene = {
 };
 
 export async function readSceneFile(file: SceneFile): Promise<LoadedScene> {
-  if (!file || file.format !== 'seedbed-scene' || !file.doc) throw new Error('This is not a Seedbed scene file.');
+  if (!file || (file.format !== 'formscape-scene' && file.format !== 'seedbed-scene') || !file.doc) throw new Error('This is not a Formscape scene file.');
   let source: SvgSource | ModelSource | null = null;
   if (file.assets?.svg) source = { kind: 'svg', name: file.assets.svg.name, text: file.assets.svg.text };
   if (file.assets?.model) {

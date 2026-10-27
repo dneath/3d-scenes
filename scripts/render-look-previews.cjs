@@ -26,11 +26,11 @@ const H = 108;
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForTimeout(3000);
-  const ids = await page.evaluate(() => window.__seedbed.looks.map((l) => l.id));
+  const ids = await page.evaluate(() => window.__formscape.looks.map((l) => l.id));
   for (const id of ids) {
     if (only && !only.includes(id)) continue;
     await page.evaluate((id) => {
-      const s = window.__seedbed;
+      const s = window.__formscape;
       const d = s.lookDoc(id);
       s.useStore.setState((st) => ({ doc: { ...d, view: { ...d.view, aspect: '16:9' }, motion: { ...d.motion, enabled: false } }, cameraRequest: st.cameraRequest + 1 }));
     }, id);

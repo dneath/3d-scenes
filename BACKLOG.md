@@ -41,7 +41,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Wallpaper pack export**: desktop, ultrawide, tablet and phone in one click, each with its own framing.
 - **Animation, next steps**: render loops offline frame by frame at export resolution (WebCodecs + MP4), seed-to-seed morphs, and moving shadows that follow the ripple.
 - **FBX export** (assimp WASM), Draco/Meshopt compression, unit-scale and Y/Z-up options, merge-by-material.
-- **Blender add-on** that rebuilds Seedbed materials (including procedural patterns) as node trees instead of baked textures.
+- **Blender add-on** that rebuilds Formscape materials (including procedural patterns) as node trees instead of baked textures.
 - **LUT (.cube) import**, a curves editor, and halation tint for diffusion.
 
 ## Exploration and workflow

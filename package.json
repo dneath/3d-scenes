@@ -1,5 +1,5 @@
 {
-  "name": "seedbed",
+  "name": "formscape",
   "private": true,
   "version": "0.1.0",
   "description": "Seeded abstract 3D scene generator with materials, lighting, post effects and GLB/OBJ/STL/USDZ export.",

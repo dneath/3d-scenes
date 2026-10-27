@@ -157,8 +157,15 @@ describe('logo pose', () => {
     const logo = parseLogo(SAMPLE_LOGO)!;
     const placement = placeLogo(free({ x: 0.3, y: 0.2, z: -0.2 }));
     const ko = makeKeepOut(logo, placement, 0.2, 0.5);
-    // The logo's own center is inside its footprint; a point beside it on screen is not.
-    expect(ko.footprint(placement.center.clone().addScaledVector(placement.normal, 0.5))).toBeLessThan(0.05);
+    // A point on the mark is inside its footprint; a point beside it on screen is not. The
+    // sample's center falls between its bands, so probe the orb: 3 cells right of center and
+    // 4.5 up, on a mark 14 cells wide and 15 tall.
+    const onOrb = placement.center
+      .clone()
+      .addScaledVector(placement.right, ko.halfW * (3 / 7))
+      .addScaledVector(placement.up, ko.halfH * (4.5 / 7.5))
+      .addScaledVector(placement.normal, 0.5);
+    expect(ko.footprint(onOrb)).toBeLessThan(0.05);
     expect(ko.footprint(placement.center.clone().addScaledVector(placement.right, ko.halfW * 3))).toBeGreaterThan(0);
     // A sheet in front of it, across its spot in the frame, lifts it.
     const sheet = new PlaneGeometry(40, 30, 160, 120);

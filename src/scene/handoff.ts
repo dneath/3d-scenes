@@ -3,7 +3,7 @@
 // - Blender kit: the animated GLB, the studio light as an HDR, and a script
 //   that rebuilds the scene in Blender (frame rate, loop range, camera,
 //   world, color management) and makes every curve repeat.
-// - Web embed: the <seedbed-scene> element (Seedbed's own renderer, built by
+// - Web embed: the <formscape-scene> element (Formscape's own renderer, built by
 //   `npm run build:player`), the scene as scene.json, a poster frame, a demo
 //   page, a double-click preview and a README with copy-paste snippets.
 import { zipSync, strToU8 } from 'fflate';
@@ -56,7 +56,7 @@ const BLENDER_VIEW: Record<string, string[]> = {
 function blenderScript(o: { glb: string; hdr: string | null; fps: number; frames: number; backdrop: [number, number, number]; envStrength: number; tone: string; exposure: number; width: number; height: number; transparent: boolean; name: string }) {
   const views = JSON.stringify(BLENDER_VIEW[o.tone] ?? ['Standard']);
   return `"""
-Seedbed scene kit for Blender 4.2 or newer (3.6+ works with fallbacks).
+Formscape scene kit for Blender 4.2 or newer (3.6+ works with fallbacks).
 
 Open Blender, go to the Scripting workspace, open this file and press
 Run Script, or run:  blender --python open_in_blender.py
@@ -168,12 +168,12 @@ for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
     except TypeError:
         continue
 
-print("Seedbed: scene ready. Frames 1-%d at %d fps loop seamlessly. Use Cycles for the most faithful glass." % (FRAMES, FPS))
+print("Formscape: scene ready. Frames 1-%d at %d fps loop seamlessly. Use Cycles for the most faithful glass." % (FRAMES, FPS))
 `;
 }
 
 function blenderReadme(o: { name: string; glb: string; hdr: string | null; fps: number; frames: number; duration: number; notes: string[] }) {
-  return `${o.name}: a Seedbed scene
+  return `${o.name}: a Formscape scene
 ${'='.repeat(o.name.length + 18)}
 
 Files
@@ -203,7 +203,7 @@ Anything else
   Most 3D apps, game engines and web viewers read GLB directly.
 ${o.notes.length ? `\nNotes\n${o.notes.map((n) => `  - ${n}`).join('\n')}\n` : ''}
 Preview-only effects (glow, diffusion, grain, grade, fuzz, dust) live in
-Seedbed's renderer and are not part of the file.
+Formscape's renderer and are not part of the file.
 `;
 }
 
@@ -254,7 +254,7 @@ function page(title: string, aspect: number, body: string) {
   html, body { margin: 0; min-height: 100%; background: #000; }
   body { display: grid; place-items: center; min-height: 100vh; }
   /* The scene's own frame shape, as large as the window allows. */
-  seedbed-scene { width: min(100vw, calc(100vh * ${aspect.toFixed(4)})); }
+  formscape-scene { width: min(100vw, calc(100vh * ${aspect.toFixed(4)})); }
 </style>
 </head>
 <body>
@@ -266,21 +266,21 @@ ${body}
 
 function elementTag(web: WebOptions, poster: string, inline?: string) {
   const attrs = [inline ? null : 'src="scene.json"', `poster="${poster}"`, `parallax="${web.parallax}"`].filter(Boolean).join(' ');
-  return inline ? `<seedbed-scene ${attrs}>\n<script type="application/json">${inline}</script>\n</seedbed-scene>` : `<seedbed-scene ${attrs}></seedbed-scene>`;
+  return inline ? `<formscape-scene ${attrs}>\n<script type="application/json">${inline}</script>\n</formscape-scene>` : `<formscape-scene ${attrs}></formscape-scene>`;
 }
 
 function webReadme(o: { name: string; tag: string; aspect: string; sizeKB: number; notes: string[] }) {
-  return `# ${o.name}: a Seedbed web embed
+  return `# ${o.name}: a Formscape web embed
 
-The scene exactly as you made it, live on any website. \`<seedbed-scene>\` runs
-Seedbed's own renderer (the same materials, light, backdrop, glow, depth of
+The scene exactly as you made it, live on any website. \`<formscape-scene>\` runs
+Formscape's own renderer (the same materials, light, backdrop, glow, depth of
 field, grade, grain and logo) and rebuilds the scene from \`scene.json\`, so the
 page shows what the editor showed. The loop plays seamlessly and the camera
 eases a few degrees toward the pointer.
 
 | File | What it is |
 | --- | --- |
-| \`seedbed-scene.js\` | The \`<seedbed-scene>\` element: one self-contained module, no dependencies (${o.sizeKB} KB, about a quarter of that gzipped) |
+| \`formscape-scene.js\` | The \`<formscape-scene>\` element: one self-contained module, no dependencies (${o.sizeKB} KB, about a quarter of that gzipped) |
 | \`scene.json\` | The scene: every setting, your logo and any imported file |
 | \`poster.*\` | The first frame, shown until the scene is ready |
 | \`index.html\` | Demo page; serve the folder to view it |
@@ -292,27 +292,27 @@ Double-click \`preview.html\`, or serve the folder (\`npx serve .\`) and open \`
 
 ## Plain HTML
 
-Copy \`seedbed-scene.js\`, \`scene.json\` and the poster next to your page, then:
+Copy \`formscape-scene.js\`, \`scene.json\` and the poster next to your page, then:
 
 \`\`\`html
-<script type="module" src="./seedbed-scene.js"></script>
+<script type="module" src="./formscape-scene.js"></script>
 ${o.tag}
 \`\`\`
 
 The element is as wide as its container and keeps the scene's ${o.aspect} frame. Give it
 a width, or a width and a height, in CSS; another shape shows more or less of the scene
-around the same center, as resizing the frame does in Seedbed.
+around the same center, as resizing the frame does in Formscape.
 
 ## React / Next.js / Vite
 
-Put \`seedbed-scene.js\` in your source and \`scene.json\` and the poster in \`public/\`:
+Put \`formscape-scene.js\` in your source and \`scene.json\` and the poster in \`public/\`:
 
 \`\`\`jsx
 import { useEffect } from 'react';
 
 export function Hero() {
   useEffect(() => {
-    import('./seedbed-scene.js'); // registers <seedbed-scene> in the browser only
+    import('./formscape-scene.js'); // registers <formscape-scene> in the browser only
   }, []);
   return (
 ${o.tag
@@ -321,7 +321,7 @@ ${o.tag
   .split('\n')
   .map((l) => `    ${l}`)
   .join('\n')
-  .replace('></seedbed-scene>', ' style={{ display: "block", width: "100%" }}\n    ></seedbed-scene>')}
+  .replace('></formscape-scene>', ' style={{ display: "block", width: "100%" }}\n    ></formscape-scene>')}
   );
 }
 \`\`\`
@@ -372,7 +372,7 @@ async function posterImage(doc: Doc, transparent: boolean): Promise<{ name: stri
 export async function webEmbed(doc: Doc, web: WebOptions, base: string): Promise<Kit> {
   const notes: string[] = [];
   const [{ default: player }, { writeSceneFile }, { useAssets }] = await Promise.all([
-    import('../../embed-dist/seedbed-scene.js?raw'),
+    import('../../embed-dist/formscape-scene.js?raw'),
     import('../embed/sceneFile'),
     import('../state/assets'),
   ]);
@@ -385,14 +385,14 @@ export async function webEmbed(doc: Doc, web: WebOptions, base: string): Promise
   const poster = await posterImage(doc, transparent);
   const aspect = aspectRatio(str(doc.view, 'aspect', '16:9'));
   const tag = elementTag(web, poster.name);
-  const moduleTag = '<script type="module" src="./seedbed-scene.js"></script>';
+  const moduleTag = '<script type="module" src="./formscape-scene.js"></script>';
   // The preview inlines the scene and the element, so it opens straight from disk.
   const previewTag = elementTag(web, poster.name, scene.replace(/</g, '\\u003c'));
   const inlineModule = `<script type="module">\n${player.replace(/<\/script/gi, '<\\/script')}\n</script>`;
   if (transparent) notes.push('The backdrop is left out, so the scene sits on your page.');
   if (bool(doc.motion, 'enabled') === false) notes.push('Motion is off, so the embed holds still apart from the pointer follow.');
   const files: Record<string, Uint8Array> = {
-    'seedbed-scene.js': strToU8(player),
+    'formscape-scene.js': strToU8(player),
     'scene.json': strToU8(scene),
     [poster.name]: poster.bytes,
     'index.html': strToU8(page(base, aspect, `${tag}\n${moduleTag}`)),

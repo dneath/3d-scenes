@@ -33,7 +33,7 @@ export async function intakeFile(file: File): Promise<void> {
       store.loadDoc(data?.doc ?? data, 'Loaded');
       toast(`Loaded look from ${file.name}`);
     } else {
-      throw new Error(`Seedbed doesn't open .${ext} files. Drop an SVG, a GLB/OBJ/STL/PLY/FBX model, an image, or a saved look (.json).`);
+      throw new Error(`Formscape doesn't open .${ext} files. Drop an SVG, a GLB/OBJ/STL/PLY/FBX model, an image, or a saved look (.json).`);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -1,12 +1,12 @@
-// <seedbed-scene>: a Seedbed scene, live on any web page. The element runs
-// Seedbed's own renderer (the same scene code, materials, lens chain,
+// <formscape-scene>: a Formscape scene, live on any web page. The element runs
+// Formscape's own renderer (the same scene code, materials, lens chain,
 // backdrop and logo pass as the editor) and rebuilds the scene from
 // scene.json, so the page shows exactly what was made in the app. Built into
 // one self-contained module by `npm run build:player`; the app packs it into
 // the web embed export.
 //
-//   <script type="module" src="./seedbed-scene.js"></script>
-//   <seedbed-scene src="./scene.json" parallax="0.5"></seedbed-scene>
+//   <script type="module" src="./formscape-scene.js"></script>
+//   <formscape-scene src="./scene.json" parallax="0.5"></formscape-scene>
 //
 // Attributes
 //   src        scene.json to load (default "scene.json"). Or put the JSON in a
@@ -48,7 +48,7 @@ const pointer = { x: 0, y: 0 };
 /** The scene's own frame: the editor's canvas width in pixels when exported, and the frame shape. */
 const frame = { width: 0, aspect: '' };
 
-function Player({ host }: { host: SeedbedScene }) {
+function Player({ host }: { host: FormscapeScene }) {
   const view = useStore((s) => s.doc.view);
   const moving = useStore((s) => bool(s.doc.motion, 'enabled'));
   const grainAnimated = useStore((s) => bool(s.doc.effects, 'grainAnimate') && Number(s.doc.effects.grain) > 0);
@@ -172,7 +172,7 @@ function PixelScale() {
 }
 
 /** Fires `load` once the scene has drawn a few frames. */
-function Ready({ host }: { host: SeedbedScene }) {
+function Ready({ host }: { host: FormscapeScene }) {
   const frames = useRef(0);
   const invalidate = useThree((s) => s.invalidate);
   useFrame(() => {
@@ -185,16 +185,16 @@ function Ready({ host }: { host: SeedbedScene }) {
 }
 
 const STYLE = `
-:host { display: block; position: relative; overflow: hidden; aspect-ratio: var(--seedbed-aspect, 16 / 9); contain: content; }
+:host { display: block; position: relative; overflow: hidden; aspect-ratio: var(--formscape-aspect, 16 / 9); contain: content; }
 .stage, .poster { position: absolute; inset: 0; }
 .poster { background: center / cover no-repeat; pointer-events: none; z-index: 1; transition: opacity 0.4s ease-out; }
 :host([data-ready]) .poster { opacity: 0; }
 canvas { display: block; }
 `;
 
-let active: SeedbedScene | null = null;
+let active: FormscapeScene | null = null;
 
-class SeedbedScene extends HTMLElement {
+class FormscapeScene extends HTMLElement {
   static get observedAttributes() {
     return ['paused', 'parallax', 'poster'];
   }
@@ -214,7 +214,7 @@ class SeedbedScene extends HTMLElement {
 
   connectedCallback() {
     if (active && active !== this) {
-      console.warn('<seedbed-scene>: only one scene renders per page; this one is skipped.');
+      console.warn('<formscape-scene>: only one scene renders per page; this one is skipped.');
       return;
     }
     active = this;
@@ -234,7 +234,7 @@ class SeedbedScene extends HTMLElement {
     });
     this.seen.observe(this);
     this.load().catch((err) => {
-      console.error('<seedbed-scene> could not load the scene:', err);
+      console.error('<formscape-scene> could not load the scene:', err);
       this.dispatchEvent(new CustomEvent('error', { detail: err }));
     });
   }
@@ -281,7 +281,7 @@ class SeedbedScene extends HTMLElement {
     const doc = mergeDoc(defaultDoc(), scene.doc);
     frame.width = scene.frameWidth ?? 0;
     frame.aspect = str(doc.view, 'aspect', '16:9');
-    this.style.setProperty('--seedbed-aspect', str(doc.view, 'aspect', '16:9').replace(':', ' / '));
+    this.style.setProperty('--formscape-aspect', str(doc.view, 'aspect', '16:9').replace(':', ' / '));
     useAssets.setState((s) => ({
       ...(scene.source ? { source: scene.source } : {}),
       backgroundImage: scene.backgroundImage,
@@ -312,5 +312,5 @@ class SeedbedScene extends HTMLElement {
   }
 }
 
-if (!customElements.get('seedbed-scene')) customElements.define('seedbed-scene', SeedbedScene);
-export { SeedbedScene };
+if (!customElements.get('formscape-scene')) customElements.define('formscape-scene', FormscapeScene);
+export { FormscapeScene };

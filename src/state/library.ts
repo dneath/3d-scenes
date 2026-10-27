@@ -49,7 +49,7 @@ function writeLibrary(looks: SavedLook[]) {
     throw new Error(
       quota
         ? 'This browser’s storage is full. Delete a few saved looks, or use Export → Look → Save to keep it as a file.'
-        : 'This browser won’t let Seedbed store looks here (private browsing or blocked storage). Use Export → Look → Save instead.',
+        : 'This browser won’t let Formscape store looks here (private browsing or blocked storage). Use Export → Look → Save instead.',
     );
   }
 }

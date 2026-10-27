@@ -34,7 +34,7 @@ const FORMATS: { value: ModelFormat; label: string; note: string }[] = [
 ];
 
 export function slug(doc: { generator: string; seed: number }) {
-  return `seedbed-${GENERATORS[doc.generator as keyof typeof GENERATORS]?.name.toLowerCase().replace(/\s+/g, '-') ?? 'scene'}-${String(doc.seed).padStart(6, '0')}`;
+  return `formscape-${GENERATORS[doc.generator as keyof typeof GENERATORS]?.name.toLowerCase().replace(/\s+/g, '-') ?? 'scene'}-${String(doc.seed).padStart(6, '0')}`;
 }
 
 export function imageSize(aspect: string, longEdge: number): [number, number] {
@@ -104,7 +104,7 @@ export function ExportPanel() {
     }
   };
 
-  const lookJson = () => JSON.stringify({ app: 'Seedbed', version: 1, doc }, null, 2);
+  const lookJson = () => JSON.stringify({ app: 'Formscape', version: 1, doc }, null, 2);
 
   return (
     <>
@@ -197,7 +197,7 @@ export function ExportPanel() {
         </Row>
         <Note>{formatNote}</Note>
         <Note>
-          Other apps draw the geometry, materials, light and camera with their own renderer. Seedbed's lens (glow, depth of field, grade, grain), fog
+          Other apps draw the geometry, materials, light and camera with their own renderer. Formscape's lens (glow, depth of field, grade, grain), fog
           and edge glow stay here, so for the finished look use PNG, video or the web embed.
         </Note>
         {rich ? <Toggle label="Bake patterns" checked={bake} onChange={setBake} hint="Renders each pattern into a texture so it survives the trip into other apps." /> : null}
@@ -302,8 +302,8 @@ export function ExportPanel() {
 
       <Section title="Web embed">
         <Note>
-          This {moving ? 'looping ' : ''}scene, live on any website and drawn by Seedbed's own renderer, so it looks exactly as it does here. A{' '}
-          {'<seedbed-scene>'} element, the scene file and copy-paste snippets for HTML and React.
+          This {moving ? 'looping ' : ''}scene, live on any website and drawn by Formscape's own renderer, so it looks exactly as it does here. A{' '}
+          {'<formscape-scene>'} element, the scene file and copy-paste snippets for HTML and React.
         </Note>
         <Row>
           <SegmentedControl

@@ -10,7 +10,7 @@ import { LOOKS } from './state/looks';
 
 if (import.meta.env.DEV) {
   // Lets automated visual checks drive the document. Stripped from production builds.
-  (window as unknown as Record<string, unknown>).__seedbed = {
+  (window as unknown as Record<string, unknown>).__formscape = {
     useStore,
     lookDoc,
     mergeDoc,

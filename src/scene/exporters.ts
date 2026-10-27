@@ -191,7 +191,7 @@ function exportMaterial(src: Material, geometry: BufferGeometry, opts: ExportOpt
   m.userData = {};
   m.defines = {};
   m.onBeforeCompile = () => {};
-  m.name = src.name || 'Seedbed surface';
+  m.name = src.name || 'Formscape surface';
   let geo = geometry;
 
   const sf = surface?.userData.sf;
@@ -246,7 +246,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
   const { content, scene: live, camera, stage } = bridge;
   if (!content || !live) throw new Error('Nothing to export yet.');
   const root = new Scene();
-  root.name = 'Seedbed';
+  root.name = 'Formscape';
   const disposables: { dispose: () => void }[] = [];
   // Live → exported pairs, so the motion loop can be sampled onto the copies.
   const meshes: MeshLink[] = [];
@@ -262,7 +262,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
     const toLocal = new Matrix4().copy(src.matrixWorld).invert();
     src.traverse((child) => {
       const mesh = child as Mesh;
-      // Fuzz shells and dust are shader effects with no meaningful geometry outside Seedbed.
+      // Fuzz shells and dust are shader effects with no meaningful geometry outside Formscape.
       if (!mesh.isMesh || (mesh as unknown as { isInstancedMesh?: boolean }).isInstancedMesh || mesh.userData.noExport) return;
       const { material, geometry, textures } = exportMaterial(mesh.material as Material, mesh.geometry, opts);
       const out = new Mesh(geometry, material);
@@ -312,7 +312,7 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
       const z = camera.zoom;
       cam = new OrthographicCamera(camera.left / z, camera.right / z, camera.top / z, camera.bottom / z, camera.near, camera.far);
     }
-    cam.name = 'Seedbed Camera';
+    cam.name = 'Formscape Camera';
     cam.position.copy(camera.position);
     cam.quaternion.copy(camera.quaternion);
     root.add(cam);
@@ -370,7 +370,7 @@ export async function exportModel(format: ModelFormat, opts: ExportOptions): Pro
     switch (format) {
       case 'obj': {
         const text = new OBJExporter().parse(scene);
-        return { blob: new Blob([`# Exported from Seedbed\n${text}`], { type: 'text/plain' }), notes: [] };
+        return { blob: new Blob([`# Exported from Formscape\n${text}`], { type: 'text/plain' }), notes: [] };
       }
       case 'stl': {
         const view = new STLExporter().parse(scene, { binary: true }) as DataView;

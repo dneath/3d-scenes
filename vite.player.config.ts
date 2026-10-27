@@ -1,5 +1,5 @@
 // Builds the web embed's player (src/embed/player.tsx) into one self-contained
-// ES module, embed-dist/seedbed-scene.js, which the app packs into web embed
+// ES module, embed-dist/formscape-scene.js, which the app packs into web embed
 // exports. It bundles the same scene code as the app, so embeds render what
 // the editor renders.
 import { defineConfig } from 'vite';
@@ -13,7 +13,7 @@ export default defineConfig({
     outDir: 'embed-dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 4000,
-    lib: { entry: 'src/embed/player.tsx', formats: ['es'], fileName: () => 'seedbed-scene.js' },
+    lib: { entry: 'src/embed/player.tsx', formats: ['es'], fileName: () => 'formscape-scene.js' },
     rollupOptions: { output: { inlineDynamicImports: true } },
   },
 });

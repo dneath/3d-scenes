@@ -11,7 +11,7 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 ## 2. Domain
 
 - **Concepts from the photo studio:** seed, cyclorama (cyc wall), key, rim and fill lights, softboxes and strip lights, gels, contact sheet, registration and crop marks, the graduated scale on a lens ring, film grain, diffusion filters, turntable.
-- **Color world.** The panels use the Toolcraft runtime's dark neutrals, where every border and input edge is the foreground mixed down by the component. Seedbed adds one warm color and the stage tones:
+- **Color world.** The panels use the Toolcraft runtime's dark neutrals, where every border and input edge is the foreground mixed down by the component. Formscape adds one warm color and the stage tones:
 
 | Token | Value | Taken from |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 - **Swap test:** with the kit's blue accent, the console could be any SaaS settings page. With frosted panels over the canvas, the backdrop colors would bleed into the controls and compete with the image.
 - **Squint test:** the artboard is the largest and brightest shape. The panels recede into the drape. The only warm marks are the seed, active states and switches. The near-white Shuffle button is the one light control.
 - **Signature test:** seed digits and needle, selected look and generator rows, switches, active tabs and segments, locked padlocks, gradient stops, and contact-sheet numbers. That is more than five distinct places.
-- **Token test:** the kit's roles (`--background`, `--popover`, `--link`) are kept so its components work unchanged. Seedbed's own tokens are named for the studio (`--ember`, `--drape`, `--ink`).
+- **Token test:** the kit's roles (`--background`, `--popover`, `--link`) are kept so its components work unchanged. Formscape's own tokens are named for the studio (`--ember`, `--drape`, `--ink`).
 
 ## 4. Variance
 

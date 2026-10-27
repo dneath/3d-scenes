@@ -199,5 +199,5 @@ export function bakeLoop(meshes: MeshLink[], groups: GroupLink[], opts: { durati
   }
   if (skipped) notes.push(`${skipped} dense ${skipped === 1 ? 'surface keeps' : 'surfaces keep'} still in the file to stay under the size limit; their objects still move.`);
 
-  return { clip: tracks.length ? new AnimationClip('Seedbed loop', opts.duration, tracks) : null, clones, notes };
+  return { clip: tracks.length ? new AnimationClip('Formscape loop', opts.duration, tracks) : null, clones, notes };
 }

@@ -21,7 +21,7 @@ const http = require('node:http');
 
 const args = process.argv.slice(2);
 const outIdx = args.indexOf('--out');
-const out = path.resolve(outIdx >= 0 ? args[outIdx + 1] : path.join(require('node:os').tmpdir(), 'seedbed-parity'));
+const out = path.resolve(outIdx >= 0 ? args[outIdx + 1] : path.join(require('node:os').tmpdir(), 'formscape-parity'));
 const list = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
 const scenes = (list ?? 'bloom-fold,noir-edge,dune-orb,plinth-study,coral-podium,agent-loop,threat-grid,glass-cell+free,silver-slats+916+logo,halo-glass+clear,bloom-fold+svg').split(',');
 const APP = 'http://localhost:5173/';
@@ -52,7 +52,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
   await app.goto(APP);
   await app.evaluate(() => localStorage.clear());
   await app.reload();
-  await app.waitForFunction(() => !!window.__seedbed, null, { timeout: 60000 });
+  await app.waitForFunction(() => !!window.__formscape, null, { timeout: 60000 });
   await app.waitForTimeout(2000);
   const moduleUrl = (name) => app.evaluate((n) => performance.getEntriesByType('resource').map((e) => e.name).find((u) => u.includes(n)) || n, name);
   let failed = 0;
@@ -65,7 +65,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
     const clear = mods.includes('clear');
     await app.evaluate(
       ([id, mods]) => {
-        const s = window.__seedbed;
+        const s = window.__formscape;
         let d = s.lookDoc(id);
         if (mods.includes('logo')) d = { ...d, logo: { ...d.logo, enabled: true } };
         if (mods.includes('free'))
@@ -92,7 +92,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
         const png = new Uint8Array(await (await renderImage(W, H, { transparent: clear })).arrayBuffer());
         holdMotion(false);
         const { webEmbed } = await import(ho);
-        const { blob } = await webEmbed(window.__seedbed.useStore.getState().doc, { parallax: 0, backdrop: !clear }, 'scene');
+        const { blob } = await webEmbed(window.__formscape.useStore.getState().doc, { parallax: 0, backdrop: !clear }, 'scene');
         return { png: toB64(png), zip: toB64(new Uint8Array(await blob.arrayBuffer())) };
       },
       [ri, mo, ho, W, H, clear],
@@ -108,18 +108,18 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
     fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/ poster="[^"]*"/, ''));
 
     // The editor and the embed share one (software) GPU in this check: pause the editor while the embed draws.
-    await app.evaluate(() => window.__seedbed.bridge.pauseLoop(true));
+    await app.evaluate(() => window.__formscape.bridge.pauseLoop(true));
     const page = await browser.newPage({ viewport: { width: W, height: H } });
     page.setDefaultTimeout(300000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`http://localhost:${port()}/${slug}/index.html`);
     await page.evaluate(() => {
-      const el = document.querySelector('seedbed-scene');
+      const el = document.querySelector('formscape-scene');
       el.setAttribute('paused', '');
       el.setAttribute('parallax', '0');
     });
-    await page.waitForFunction(() => document.querySelector('seedbed-scene')?.hasAttribute('data-ready'), null, { timeout: 180000 });
+    await page.waitForFunction(() => document.querySelector('formscape-scene')?.hasAttribute('data-ready'), null, { timeout: 180000 });
     await page.waitForTimeout(5000);
     const shot = await page.screenshot();
     fs.writeFileSync(path.join(out, `${slug}-embed.png`), shot);
@@ -152,7 +152,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
       [`data:image/png;base64,${made.png}`, `data:image/png;base64,${b64(shot)}`],
     );
     await page.close();
-    await app.evaluate(() => window.__seedbed.bridge.pauseLoop(false));
+    await app.evaluate(() => window.__formscape.bridge.pauseLoop(false));
     const ok = diff.mean <= MAX_MEAN && diff.off <= MAX_OFF && !errors.length;
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${spec.padEnd(26)} mean ${diff.mean.toFixed(1)} / 255, ${diff.off.toFixed(1)}% of pixels off${errors.length ? `, errors: ${errors.join('; ')}` : ''}`);
