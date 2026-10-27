@@ -1,14 +1,17 @@
-// Keeps the viewport smooth. While you orbit or drag a control, resolution
-// drops for a moment and comes back a beat after you stop. With motion on, the
-// frame rate is watched: if frames run long, the base resolution steps down a
-// little, and it climbs back when there is headroom. Glass refraction renders
-// at a share of the canvas set by Quality. Exports ignore all of this and
-// render at full resolution (see renderImage and loopVideo). Continuous
-// rendering is paced here too, at 60 fps.
-import { useEffect, useState } from 'react';
-import { useThree } from '@react-three/fiber';
-import { PerformanceMonitor } from '@react-three/drei';
+// Keeps the viewport smooth without making it flicker. Changing the canvas
+// resolution clears the canvas and reallocates every render target in the lens
+// chain, so it happens rarely: never because you edited something or orbited
+// (it used to dip on every change and come back a beat later, so changing
+// scenes quickly made the frame pump between resolutions and stutter), only
+// when motion has run slow, or had headroom, for several seconds at a time,
+// and never twice within a few seconds. Glass refraction renders at a share of
+// the canvas set by Quality. Exports ignore all of this and render at full
+// resolution (see renderImage and loopVideo). Continuous rendering is paced
+// here too, at 60 fps.
+import { useEffect, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useStore } from '../state/store';
+import { BUDGET, nextAuto } from './budget';
 
 /** Glass refraction resolution per Quality setting. */
 export const TRANSMISSION_SCALE: Record<string, number> = { draft: 0.5, balanced: 0.75, crisp: 1 };
@@ -16,20 +19,49 @@ export const TRANSMISSION_SCALE: Record<string, number> = { draft: 0.5, balanced
 export function RenderBudget({ baseDpr, transmission, watching }: { baseDpr: number; transmission: number; watching: boolean }) {
   const gl = useThree((s) => s.gl);
   const setDpr = useThree((s) => s.setDpr);
-  const performance = useThree((s) => s.performance);
-  const current = useThree((s) => s.performance.current);
   const [auto, setAuto] = useState(1);
 
-  // Editing regresses like orbiting does (OrbitControls regress on their own).
-  useEffect(() => useStore.subscribe((s, prev) => void (s.doc !== prev.doc && performance.regress())), [performance]);
-
   useEffect(() => {
-    setDpr(Math.max(0.75, baseDpr * auto * current));
-  }, [baseDpr, auto, current, setDpr]);
+    setDpr(Math.max(0.75, baseDpr * auto));
+  }, [baseDpr, auto, setDpr]);
 
   useEffect(() => {
     gl.transmissionResolutionScale = transmission;
   }, [gl, transmission]);
+
+  // A window with an edit in it is skipped: a new look or seed compiles shaders and builds geometry,
+  // and those frames say nothing about how fast the scene draws.
+  const lastEdit = useRef(0);
+  useEffect(() => useStore.subscribe((s, prev) => void (s.doc !== prev.doc && (lastEdit.current = performance.now()))), []);
+
+  const measure = useRef({ start: 0, frames: 0, streak: { slow: 0, fast: 0 }, changedAt: -Infinity });
+  useEffect(() => {
+    measure.current.start = 0;
+  }, [watching]);
+  useFrame((_, delta) => {
+    if (!watching) return;
+    const m = measure.current;
+    const now = performance.now();
+    // A long gap (a hidden tab, an export pausing the loop) starts a fresh window.
+    if (!m.start || delta > 0.25) {
+      m.start = now;
+      m.frames = 0;
+      return;
+    }
+    m.frames++;
+    if (now - m.start < BUDGET.windowMs) return;
+    const edited = lastEdit.current > m.start;
+    const frameMs = (now - m.start) / m.frames;
+    m.start = now;
+    m.frames = 0;
+    if (edited) return;
+    const next = nextAuto(auto, frameMs, m.streak, now - m.changedAt);
+    m.streak = next.streak;
+    if (next.auto !== auto) {
+      m.changedAt = now;
+      setAuto(next.auto);
+    }
+  });
 
   // Continuous rendering (motion, turntable, animated grain) is paced at 60 fps: a 120 Hz screen
   // would otherwise draw every heavy frame twice as often for a loop that moves this gently.
@@ -48,15 +80,5 @@ export function RenderBudget({ baseDpr, transmission, watching }: { baseDpr: num
     return () => cancelAnimationFrame(raf);
   }, [watching, invalidate]);
 
-  // The monitor only learns anything while frames render continuously.
-  if (!watching) return null;
-  return (
-    <PerformanceMonitor
-      bounds={() => [45, 57]}
-      flipflops={3}
-      onDecline={() => setAuto((a) => Math.max(0.6, +(a - 0.15).toFixed(2)))}
-      onIncline={() => setAuto((a) => Math.min(1, +(a + 0.15).toFixed(2)))}
-      onFallback={() => setAuto(0.7)}
-    />
-  );
+  return null;
 }

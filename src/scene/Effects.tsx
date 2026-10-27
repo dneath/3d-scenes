@@ -2,8 +2,8 @@
 // vignette and grain. Effect instances are created once and updated in place
 // so dragging a slider never rebuilds the composer.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { HalfFloatType, Vector2 } from 'three';
-import { useThree } from '@react-three/fiber';
+import { HalfFloatType, Sphere, Vector2, Vector3 } from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer } from '@react-three/postprocessing';
 import {
   BlendFunction,
@@ -13,12 +13,13 @@ import {
   VignetteEffect,
   type EffectComposer as ComposerImpl,
 } from 'postprocessing';
-import { useDoc } from '../state/store';
+import { useDoc, useStore } from '../state/store';
 import { bool, num, str } from '../state/params';
 import { GradeEffect, TONE_INDEX } from './effects/GradeEffect';
 import { GrainEffect } from './effects/GrainEffect';
 import { BrandFaceEffect } from './effects/BrandFaceEffect';
-import { bridge } from './bridge';
+import { bridge, useSceneInfo } from './bridge';
+import { addSharpZone, focusPlane } from './focus';
 
 export function Effects() {
   const fx = useDoc((d) => d.effects);
@@ -45,7 +46,11 @@ export function Effects() {
       }),
     [],
   );
-  const dof = useMemo(() => new DepthOfFieldEffect(camera, { focusDistance: 10, focusRange: 4, bokehScale: 3 }), [camera]);
+  const dof = useMemo(() => {
+    const effect = new DepthOfFieldEffect(camera, { focusDistance: 10, focusRange: 4, bokehScale: 3 });
+    addSharpZone(effect.cocMaterial);
+    return effect;
+  }, [camera]);
   const fringe = useMemo(() => new ChromaticAberrationEffect({ offset: new Vector2(0.001, 0.001), radialModulation: true, modulationOffset: 0.2 }), []);
   const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
   const gradeFx = useMemo(() => new GradeEffect(), []);
@@ -73,8 +78,6 @@ export function Effects() {
     diffusion.blendMode.opacity.value = d * 0.75;
     diffusion.mipmapBlurPass.radius = 0.5 + num(fx, 'diffusionRadius', 0.8) * 0.45;
 
-    dof.cocMaterial.focusDistance = num(fx, 'focus', 10);
-    dof.cocMaterial.focusRange = num(fx, 'focusRange', 4);
     // Blur size is in pixels: exports scale it with their size, so a large PNG is as soft as the preview.
     dof.bokehScale = num(fx, 'bokeh', 3) * exportScale.current;
 
@@ -114,6 +117,22 @@ export function Effects() {
       dof.bokehScale = num(fx, 'bokeh', 3) * scale;
     };
   }, [fx, grain, dof]);
+
+  // Focus follows the composition (focus.ts): every frame, from the camera's distance to the point it
+  // orbits (the orbit controls' target while you orbit or pan, the saved pose otherwise, as in the
+  // web embed) and the composition's size, so it holds through zoom, orbit, looks and exports.
+  const controls = useThree((s) => s.controls) as { target?: Vector3 } | null;
+  const orbitPoint = useMemo(() => new Vector3(), []);
+  const sphere = useMemo(() => new Sphere(), []);
+  useFrame(() => {
+    if (!bool(fx, 'dof')) return;
+    const target = controls?.target ?? orbitPoint.fromArray(useStore.getState().doc.camera.target);
+    const radius = useSceneInfo.getState().bounds.getBoundingSphere(sphere).radius;
+    const plane = focusPlane(camera.position.distanceTo(target), radius, num(fx, 'focusAt', 0), num(fx, 'sharpDepth', 0.35), camera.near);
+    dof.cocMaterial.focusDistance = plane.focusDistance;
+    dof.cocMaterial.focusRange = plane.focusRange;
+    dof.cocMaterial.uniforms.sharpZone.value = plane.sharpZone;
+  });
 
   const showBloom = num(fx, 'bloom', 0) > 0.001;
   const showDiffusion = num(fx, 'diffusion', 0) > 0.001;

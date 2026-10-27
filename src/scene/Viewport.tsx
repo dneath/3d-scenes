@@ -151,7 +151,6 @@ export function Viewport() {
           <Canvas
             className={styles.canvas}
             dpr={dpr}
-            performance={{ min: 0.6, max: 1, debounce: 350 }}
             frameloop="demand"
             shadows="percentage"
             flat
