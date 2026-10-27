@@ -312,6 +312,8 @@ export function SceneContents() {
           );
         return (
           <group key={`${deferredGen}-${i}`} ref={(g) => void (itemGroups.current[i] = g)}>
+            {/* A piece left out to open a window for the logo keeps its slot, so indices still line up with materials. */}
+            {it.dropped ? null : (
             <mesh
               name={it.name ?? `Item ${i + 1}`}
               geometry={geometry}
@@ -321,7 +323,8 @@ export function SceneContents() {
               receiveShadow
               userData={{ role: it.role ?? 'body', index: it.index }}
             />
-            {painted.paints[i]?.fuzz && fuzzMaterials[i] ? (
+            )}
+            {!it.dropped && painted.paints[i]?.fuzz && fuzzMaterials[i] ? (
               <instancedMesh
                 key={`fuzz-${fuzzLayers}`}
                 args={[geometry, fuzzMaterials[i], fuzzLayers]}

@@ -31,6 +31,14 @@ export type GenItem = {
   /** Solid pieces that must keep their shape: a logo moves them aside rather than denting them. */
   rigid?: boolean;
   /**
+   * How a rigid piece makes room for a logo: it slides aside (the default), or, in a dense
+   * arrangement such as a wall where sliding would push it into its neighbors, it is left out,
+   * opening a window around the logo.
+   */
+  makeRoom?: 'slide' | 'drop';
+  /** Set by the keep-out on a piece left out to make room for the logo. */
+  dropped?: boolean;
+  /**
    * A finish the piece has by design, whatever the main finish is:
    * - glass: frosted or clear by Material → Glass frost, tinted by Glass tint (panels, arches, membranes)
    * - clear: always clear, thin-walled glass with a soap-film sheen (bubbles, glass outlines)

@@ -29,6 +29,9 @@ export const PALETTES: Palette[] = [
   { name: 'Strata', colors: ['#f8b27c', '#f7c6d4', '#eda2c9', '#bba0f0', '#94b6ff', '#f9cfb4'] },
   { name: 'Silver', colors: ['#c1cad3', '#e2e7ec', '#a3aeb9'] },
   { name: 'Cell', colors: ['#0b6fc0', '#2f9ee0', '#a9d7f3', '#ffc2a2', '#ff9d78'] },
+  { name: 'Agent', colors: ['#0a1430', '#10204a', '#2f7bff', '#5fd8ff', '#8ff0ff'] },
+  { name: 'Cipher', colors: ['#2f55ff', '#4f4dff', '#704dff', '#934fff', '#b45cff'] },
+  { name: 'Alert', colors: ['#15171c', '#181b21', '#1c1f26', '#1f232b', '#17191f', '#1a1d24', '#ffb547', '#ff5a3d'] },
 ];
 
 export type Look = { id: string; name: string; doc: DeepPartialDoc };
@@ -425,6 +428,68 @@ export const LOOKS: Look[] = [
       background: { type: 'solid', color: '#c8e2fb' },
       effects: { tone: 'neutral', exposure: 0.1, bloom: 0.1, diffusion: 0.15, grain: 0.04, vignette: 0 },
       camera: { position: [0, 0, 11.5], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'agent-loop',
+    name: 'Agent Loop',
+    doc: {
+      // One twisted glass band, closed on itself: the loop an agent runs. Pulses of light travel round it once per motion loop.
+      generator: 'sweeps',
+      seed: 88,
+      shape: { sweeps: { count: 1, profile: 'flat', radius: 0.8, pinch: 0.15, length: 13, loops: 1, curl: 0.5, twist: 1.5, closed: true, bundle: 0.7 } },
+      composition: { rotX: 18, rotY: -20, rotZ: -8 },
+      colors: ['#0a1430', '#10204a'],
+      color: { mode: 'cycle' },
+      material: { finish: 'glass', roughness: 0.1, transmission: 0.85, thickness: 0.5, ior: 1.42, dispersion: 0.7, clearcoat: 1, rimGlow: 0.45, rimFrom: 'custom', rimColor: '#5fd8ff', rimPower: 4 },
+      pattern: { type: 'stripes', scale: 2, rotation: 0, weight: 0.025, softness: 0.35, coverage: 1, inkFrom: 'custom', inkColor: '#8ff0ff', ink: 1, glow: 4 },
+      motion: { ripple: 0, float: 0.15, drift: 0.12, patternFlow: 1, duration: 12 },
+      lighting: { env: 'strips', envIntensity: 1.5, envRotation: 20, keyIntensity: 0.8, rimIntensity: 4, rimColor: '#7fd0ff', fillIntensity: 0.15, fillColor: '#1e2a6a' },
+      background: { type: 'gradient', gradType: 'radial', centerY: 0.5 },
+      stops: [{ color: '#18224c', pos: 0 }, { color: '#04050c', pos: 1 }],
+      atmosphere: { particles: 'dust', particleCount: 50, particleSize: 0.6, particleSpread: 1.5, particleColor: '#9fdcff' },
+      effects: { tone: 'neutral', bloom: 0.5, bloomThreshold: 0.75, bloomRadius: 0.45, diffusion: 0.06, grain: 0.1, vignette: 0.35 },
+      camera: { position: [0, 1.3, 13.2], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'cipher-stack',
+    name: 'Cipher Stack',
+    doc: {
+      // Smoked glass vaults holding layers that glow from within, like edge-lit acrylic.
+      generator: 'strata',
+      seed: 5,
+      shape: { strata: { blocks: 3, layers: 9, size: 2.1, height: 1.25, wave: 0.3, waves: 0.8, fill: 0.4, roundness: 0.7, spread: 0.8, casing: true } },
+      colors: pal('Cipher'),
+      color: { mode: 'sequence' },
+      material: { finish: 'satin', roughness: 0.3, clearcoat: 0.4, sheen: 0.2, emissive: 1.15, glassFrost: 0, glassTint: 0.1, iridescence: 0.2 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.2, drift: 0.08, duration: 12 },
+      lighting: { env: 'strips', envIntensity: 0.55, keyIntensity: 0.9, keyAzimuth: -30, keyElevation: 45, rimIntensity: 3.5, rimColor: '#a29aff', fillIntensity: 0.12, fillColor: '#2a2f6a' },
+      background: { type: 'gradient', gradType: 'radial', centerY: 0.42 },
+      stops: [{ color: '#141238', pos: 0 }, { color: '#03030a', pos: 1 }],
+      effects: { tone: 'neutral', bloom: 0.55, bloomThreshold: 0.7, bloomRadius: 0.5, diffusion: 0.06, dof: true, focus: 13.2, focusRange: 5, bokeh: 3, grain: 0.1, vignette: 0.35 },
+      camera: { position: [4.2, 2.6, 12.6], target: [0, -0.2, 0] },
+    },
+  },
+  {
+    id: 'threat-grid',
+    name: 'Threat Grid',
+    doc: {
+      // A wall of graphite blocks seen edge-on, a few lit amber or red like status lights. With a logo, the wall opens a window around it.
+      generator: 'stilllife',
+      seed: 27,
+      shape: { stilllife: { arrange: 'grid', kit: 'boxes', count: 90, size: 0.7, sizeVar: 0.05, spread: 1, tumble: 0, roundness: 0.25 } },
+      colors: pal('Alert'),
+      color: { mode: 'random', jitter: 0.05 },
+      material: { finish: 'satin', roughness: 0.4, clearcoat: 0.6, sheen: 0.05, emissive: 1.3 },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.3, drift: 0.05, duration: 12 },
+      lighting: { env: 'strips', envIntensity: 1, keyIntensity: 1.2, keyAzimuth: 60, keyElevation: 30, rimIntensity: 1.5, rimColor: '#ffe0b0', fillIntensity: 0.15, fillColor: '#c8d0ff' },
+      background: { type: 'solid', color: '#08080a' },
+      atmosphere: { particles: 'dust', particleCount: 90, particleSize: 0.7, particleSpread: 1.6, particleColor: '#ffd9a0' },
+      effects: { tone: 'neutral', bloom: 0.6, bloomThreshold: 0.7, bloomRadius: 0.55, diffusion: 0.04, dof: true, focus: 8.6, focusRange: 2.2, bokeh: 6, grain: 0.12, vignette: 0.4 },
+      camera: { position: [-7.2, 0.7, 5.6], target: [0.9, 0, 0] },
     },
   },
 ];

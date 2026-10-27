@@ -196,7 +196,8 @@ function glassValues(role: GlassRole, base: Values): Values {
     case 'shell':
       return { ...base, ...FINISHES.glass, roughness: 0.08 + frost * 0.3, transmission: 0, opacity: 0.22 + frost * 0.15, clearcoat: 1, iridescence: 0.3, filmThickness: 460 };
     case 'gel':
-      return { ...base, ...FINISHES.glass, roughness: 0.18 + frost * 0.2, transmission: 0.88, thickness: 0.7, ior: 1.33, dispersion: 0, clearcoat: 0.6, sheen: 0.3 };
+      // Gel keeps Self glow, so colored layers can light up like edge-lit acrylic.
+      return { ...base, ...FINISHES.glass, roughness: 0.18 + frost * 0.2, transmission: 0.88, thickness: 0.7, ior: 1.33, dispersion: 0, clearcoat: 0.6, sheen: 0.3, emissive: num(base, 'emissive', 0) };
   }
 }
 

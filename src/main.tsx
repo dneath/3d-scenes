@@ -4,7 +4,7 @@ import { App } from './App';
 import './styles/app.css';
 import './styles/tokens.css';
 import { useStore, lookDoc } from './state/store';
-import { mergeDoc } from './state/doc';
+import { defaultDoc, mergeDoc } from './state/doc';
 import { bridge } from './scene/bridge';
 import { LOOKS } from './state/looks';
 
@@ -14,6 +14,7 @@ if (import.meta.env.DEV) {
     useStore,
     lookDoc,
     mergeDoc,
+    defaultDoc,
     bridge,
     looks: LOOKS,
     renderLoopVideo: (opts: Parameters<typeof import('./scene/loopVideo').renderLoopVideo>[0]) => import('./scene/loopVideo').then((m) => m.renderLoopVideo(opts)),

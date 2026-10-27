@@ -1,7 +1,7 @@
 // The lens: depth of field, glow, diffusion, tone map + grade, fringe,
 // vignette and grain. Effect instances are created once and updated in place
 // so dragging a slider never rebuilds the composer.
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { HalfFloatType, Vector2 } from 'three';
 import { useThree } from '@react-three/fiber';
 import { EffectComposer } from '@react-three/postprocessing';
@@ -25,7 +25,11 @@ export function Effects() {
   const grade = useDoc((d) => d.grade);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
-  const composerRef = useRef<ComposerImpl>(null);
+  // The composer is rebuilt inside its own component (turning depth of field on or off swaps MSAA), without
+  // this component rendering again, so the bridge follows the ref itself. Exports always get the live composer.
+  const setComposer = useCallback((c: ComposerImpl | null) => {
+    bridge.composer = c;
+  }, []);
 
   const bloom = useMemo(() => new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.85, luminanceSmoothing: 0.2, intensity: 0.5, radius: 0.7, levels: 8 }), []);
   const diffusion = useMemo(
@@ -108,10 +112,6 @@ export function Effects() {
     };
   }, [fx, grain]);
 
-  useEffect(() => {
-    bridge.composer = composerRef.current;
-  });
-
   const showBloom = num(fx, 'bloom', 0) > 0.001;
   const showDiffusion = num(fx, 'diffusion', 0) > 0.001;
   const showDof = bool(fx, 'dof');
@@ -123,7 +123,7 @@ export function Effects() {
   // (the blit fails and the frame freezes), so MSAA steps aside while DOF is on.
   // Changing this rebuilds the composer, which also drops the stale depth texture.
   return (
-    <EffectComposer ref={composerRef} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
+    <EffectComposer ref={setComposer} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
       {showDof ? <primitive object={dof} /> : null}
       {showBloom ? <primitive object={bloom} /> : null}
       {showDiffusion ? <primitive object={diffusion} /> : null}

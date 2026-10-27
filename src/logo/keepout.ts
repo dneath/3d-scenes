@@ -142,6 +142,7 @@ export function clearForLogo(items: GenItem[], ko: KeepOut, composition: Matrix4
     if (item.rigid) {
       const delta = slides.get(item.group !== undefined ? `g${item.group}` : `i${i}`);
       if (!delta) return item;
+      if (item.makeRoom === 'drop') return { ...item, dropped: true };
       const p = item.position ?? [0, 0, 0];
       return { ...item, position: [p[0] + delta.x, p[1] + delta.y, p[2] + delta.z] as [number, number, number] };
     }
@@ -212,7 +213,7 @@ export function liftAt(items: GenItem[], ko: KeepOut, composition: Matrix4, maxS
   const q = new Vector3();
   let lift = 0;
   for (const item of items) {
-    if (item.role === 'water') continue;
+    if (item.role === 'water' || item.dropped) continue;
     const world = composition.clone().multiply(itemMatrix(item));
     const pos = item.geometry.getAttribute('position') as BufferAttribute;
     for (let i = 0; i < pos.count; i += stride) {

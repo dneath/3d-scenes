@@ -5,6 +5,9 @@ import { buildLogoGeometry, parseLogo } from './ingest';
 import { SAMPLE_LOGO } from './sample';
 import { docFrameCamera, logoPose, placeLogo, poseRotation, poseValues, positionValues, rotationValues } from './place';
 import { clearForLogo, liftAt, makeKeepOut } from './keepout';
+import { GENERATORS } from '../generators';
+import { defaultsOf } from '../state/params';
+import { SAMPLE_SVG } from '../generators/sample-svg';
 
 // A ring with an even-odd hole and a leaf, in a 120-unit box: the ring spans 6..114,
 // so its center is 60 and one unit-space length is 108 px.
@@ -162,5 +165,34 @@ describe('logo pose', () => {
     const at = placement.center.clone().addScaledVector(placement.normal, 1);
     const { lift } = clearForLogo([{ geometry: sheet, position: [at.x, at.y, at.z], t: 0, index: 0 }], ko, new Matrix4());
     expect(lift - ko.half).toBeGreaterThan(0.9);
+  });
+});
+
+describe('generators that plan for a logo', () => {
+  const logo = parseLogo(SAMPLE_LOGO)!;
+  const assets = { source: { kind: 'svg' as const, name: 'Sample', text: SAMPLE_SVG, sample: true }, version: 0 };
+
+  it('a wall leaves out the blocks in the way, opening a window, instead of shoving them into their neighbors', () => {
+    const v = { ...defaultsOf(GENERATORS.stilllife.params), arrange: 'grid', kit: 'boxes', count: 90, size: 0.7, sizeVar: 0.05, tumble: 0 };
+    const items = GENERATORS.stilllife.build(v, { seed: 27, logo: true, assets });
+    expect(items.every((it) => it.makeRoom === 'drop')).toBe(true);
+    const doc = defaultDoc();
+    doc.logo = { ...doc.logo, enabled: true };
+    const ko = makeKeepOut(logo, placeLogo(doc), 0.2, 0.5);
+    const { items: out } = clearForLogo(items, ko, new Matrix4());
+    const dropped = out.filter((it) => it.dropped);
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped.length).toBeLessThan(items.length / 3);
+    // Nothing moved: every block is where the wall put it, or gone.
+    out.forEach((it, i) => expect(it.position).toEqual(items[i].position));
+  });
+
+  it('with three Strata blocks, the middle one steps back behind the logo', () => {
+    const v = defaultsOf(GENERATORS.strata.params);
+    const plain = GENERATORS.strata.build({ ...v, blocks: 3, casing: true }, { seed: 5, assets });
+    const withLogo = GENERATORS.strata.build({ ...v, blocks: 3, casing: true }, { seed: 5, logo: true, assets });
+    const zOf = (items: typeof plain, group: number) => items.find((it) => it.group === group)!.position![2];
+    expect(zOf(withLogo, 1)).toBeLessThan(zOf(plain, 1) - 1);
+    expect(Math.abs(zOf(withLogo, 0) - zOf(plain, 0))).toBeLessThan(1e-9);
   });
 });

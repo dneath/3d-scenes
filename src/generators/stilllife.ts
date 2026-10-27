@@ -543,6 +543,8 @@ function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: n
       t: count > 1 ? i / (count - 1) : 0.5,
       index: i,
       uvAspect: b.uvAspect,
+      // A wall is too dense to slide pieces aside; the ones in the way leave a window for the logo instead.
+      ...(arrange === 'grid' ? { makeRoom: 'drop' as const } : {}),
       role: i === 0 ? 'hero' : undefined,
       castShadow: true,
       name: `${shape[0].toUpperCase()}${shape.slice(1)} ${i + 1}`,

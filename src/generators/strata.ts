@@ -97,10 +97,16 @@ export const strata: GeneratorDef = {
       placed.push({ x, w, d, h, z: -Math.abs(i - mid) * size * 0.5 * rng.range(0.6, 1.4) + rng.range(-0.3, 0.3) * size });
       x += w * (0.95 + 0.25 * spread) + size * 0.2 * spread;
     }
-    // Center the row; with a logo, open a gap at the middle.
+    // Center the row; with a logo, open a gap at the middle. With an odd count the middle block
+    // steps back behind the logo instead, so the logo stands in front of it, flanked by the others.
     const span = x;
     placed.forEach((p) => (p.x += p.w / 2 - span / 2));
-    if (logo && blocks > 1) placed.forEach((p) => (p.x += Math.sign(p.x || 1) * size * 0.9));
+    if (logo && blocks > 1)
+      placed.forEach((p, i) => {
+        if (blocks % 2 === 1 && i === (blocks - 1) / 2) p.z -= p.d + size * 0.5;
+        // With the middle block stepped back, the others only need to clear the logo itself.
+        else p.x += Math.sign(p.x || 1) * size * (blocks % 2 === 1 ? 0.25 : 0.9);
+      });
 
     placed.forEach((p, block) => {
       const corner = Math.min(p.w, p.d) * 0.26 * roundness + 0.01;
