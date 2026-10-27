@@ -12,6 +12,12 @@
   ],
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "seedbed-mu.vercel.app" }],
+      "destination": "https://formscape-3d.vercel.app/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "seedbed-mu.vercel.app" }],
       "destination": "https://formscape-3d.vercel.app/:path*",
