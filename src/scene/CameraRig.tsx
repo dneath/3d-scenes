@@ -2,8 +2,9 @@
 // written back to the document when a gesture ends so exports and Looks
 // remember the framing. Isometric switches to an orthographic camera whose
 // framing is stored as a visible world height, so it survives resizes and
-// large exports unchanged.
-import { useEffect, useLayoutEffect, useRef } from 'react';
+// large exports unchanged. While Interact previews the scene, orbiting stops
+// and the camera answers the pointer exactly as the web embed's will.
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Sphere, Vector3, type OrthographicCamera as OrthoImpl, type PerspectiveCamera as PerspImpl } from 'three';
 import { useThree } from '@react-three/fiber';
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
@@ -11,8 +12,10 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore } from '../state/store';
 import { bool, num, str } from '../state/params';
 import type { CameraPose } from '../state/doc';
-import { bridge, isPerspective, useSceneInfo, type CameraView } from './bridge';
+import { bridge, isPerspective, useInteractPreview, useSceneInfo, type CameraView } from './bridge';
 import { fitOrtho, ISO_DIRECTION, poseCamera } from './cameraPose';
+import { parkSwing } from './interaction';
+import { SwingCamera } from './SwingCamera';
 
 export { ISO_DIRECTION };
 
@@ -43,6 +46,7 @@ function Rig() {
   const view = useStore((s) => s.doc.view);
   const request = useStore((s) => s.cameraRequest);
   const setCamera = useStore((s) => s.setCamera);
+  const previewing = useInteractPreview((s) => s.on);
 
   useLayoutEffect(() => {
     if (isPerspective(camera)) {
@@ -115,43 +119,78 @@ function Rig() {
   }, [camera, setCamera, invalidate]);
 
   return (
-    <OrbitControls
-      ref={controls}
-      makeDefault
-      enableDamping
-      dampingFactor={0.12}
-      rotateSpeed={0.7}
-      zoomSpeed={0.8}
-      minDistance={1}
-      maxDistance={120}
-      minZoom={2}
-      maxZoom={2000}
-      autoRotate={bool(view, 'turntable')}
-      autoRotateSpeed={num(view, 'turntableSpeed', 0.8) * 2}
-      onStart={() => {
-        phase.current = 'drag';
-        clearTimeout(settle.current);
-      }}
-      onChange={() => {
-        const c = controls.current;
-        if (!c) return;
-        if (phase.current === 'glide') {
+    <>
+      {previewing ? <Preview controls={controls} /> : null}
+      <OrbitControls
+        ref={controls}
+        makeDefault
+        enabled={!previewing}
+        enableDamping
+        dampingFactor={0.12}
+        rotateSpeed={0.7}
+        zoomSpeed={0.8}
+        minDistance={1}
+        maxDistance={120}
+        minZoom={2}
+        maxZoom={2000}
+        autoRotate={bool(view, 'turntable') && !previewing}
+        autoRotateSpeed={num(view, 'turntableSpeed', 0.8) * 2}
+        onStart={() => {
+          phase.current = 'drag';
+          clearTimeout(settle.current);
+        }}
+        onChange={() => {
+          const c = controls.current;
+          if (!c) return;
+          if (phase.current === 'glide') {
+            clearTimeout(settle.current);
+            settle.current = setTimeout(rest, 150);
+          }
+          // Only your own orbit and the turntable count as live; a look or undo placing the camera does not.
+          if (phase.current === 'idle' && !c.autoRotate) return;
+          // With a logo on, share the moving pose a few times a second so the logo can stay clear while you orbit.
+          if (!useStore.getState().doc.logo.enabled) return;
+          const now = performance.now();
+          if (now - lastLive.current < 120) return;
+          lastLive.current = now;
+          useSceneInfo.getState().setLivePose(pose(c.target));
+        }}
+        onEnd={() => {
+          phase.current = 'glide';
           clearTimeout(settle.current);
           settle.current = setTimeout(rest, 150);
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * Interact: the camera starts from the saved framing, as the embed's does, and answers the pointer. Renders
+ * park it back on that framing. When it ends, orbiting picks up from where the turn eased out.
+ */
+function Preview({ controls }: { controls: RefObject<OrbitControlsImpl | null> }) {
+  const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
+  const values = useStore((s) => s.doc.interact);
+  useEffect(() => {
+    bridge.park = parkSwing;
+    return () => {
+      bridge.park = () => () => {};
+    };
+  }, []);
+  return (
+    <SwingCamera
+      values={values}
+      onEnd={(rest) => {
+        const c = controls.current;
+        if (rest) {
+          camera.position.copy(rest.position);
+          camera.lookAt(rest.target);
+          c?.target.copy(rest.target);
         }
-        // Only your own orbit and the turntable count as live; a look or undo placing the camera does not.
-        if (phase.current === 'idle' && !c.autoRotate) return;
-        // With a logo on, share the moving pose a few times a second so the logo can stay clear while you orbit.
-        if (!useStore.getState().doc.logo.enabled) return;
-        const now = performance.now();
-        if (now - lastLive.current < 120) return;
-        lastLive.current = now;
-        useSceneInfo.getState().setLivePose(pose(c.target));
-      }}
-      onEnd={() => {
-        phase.current = 'glide';
-        clearTimeout(settle.current);
-        settle.current = setTimeout(rest, 150);
+        c?.update();
+        invalidate();
       }}
     />
   );

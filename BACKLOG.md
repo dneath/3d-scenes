@@ -6,6 +6,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 
 - **Logo, expressive integrations.** Phase 2 shipped (contrast check and clearer-seed search, guides, ripple calm, live keep-out, wallpaper pack). Next: ribbons that weave through the logo's counters, cloth draped over the mark, cut-ins where the logo is carved out of a form, and a sharper flat logo from a multi-channel distance field. Task note: [docs/tasks/logo-element.md](docs/tasks/logo-element.md); research: [docs/research/logo-in-procedural-3d-scenes.md](docs/research/logo-in-procedural-3d-scenes.md).
 - **Logo placement follow-ups.** Snap the gizmo to thirds and the title-safe edge, a scale handle tied to Size, and an option to pin the logo to the world (so orbiting reveals it from the side) as well as to the frame.
+- **Interaction follow-ups.** Forms that answer the pointer where it passes (a local ripple or lean), a tap that sends a pulse through the scene, scroll that scrubs the motion loop or dollies the camera as well as turning it, and an option to limit how far an In the scene logo may turn away from the viewer on large drags.
 - **Wallpaper pack follow-ups.** Pick which looks go in (not just one or all), add per-device presets (exact phone and monitor sizes), and reframe per aspect so wide frames don't crop the composition's base.
 
 ## Make it feel more like Spline

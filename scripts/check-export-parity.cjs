@@ -92,7 +92,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
         const png = new Uint8Array(await (await renderImage(W, H, { transparent: clear })).arrayBuffer());
         holdMotion(false);
         const { webEmbed } = await import(ho);
-        const { blob } = await webEmbed(window.__formscape.useStore.getState().doc, { parallax: 0, backdrop: !clear }, 'scene');
+        const { blob } = await webEmbed(window.__formscape.useStore.getState().doc, { backdrop: !clear }, 'scene');
         return { png: toB64(png), zip: toB64(new Uint8Array(await blob.arrayBuffer())) };
       },
       [ri, mo, ho, W, H, clear],
@@ -117,7 +117,7 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
     await page.evaluate(() => {
       const el = document.querySelector('formscape-scene');
       el.setAttribute('paused', '');
-      el.setAttribute('parallax', '0');
+      el.setAttribute('interactive', 'off');
     });
     await page.waitForFunction(() => document.querySelector('formscape-scene')?.hasAttribute('data-ready'), null, { timeout: 180000 });
     await page.waitForTimeout(5000);

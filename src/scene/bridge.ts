@@ -27,6 +27,13 @@ type Bridge = {
   pauseLoop: (paused: boolean) => void;
   /** Editing aids drawn in the viewport (the logo gizmo) that images and video must never show. */
   helpers: Set<Object3D>;
+  /** Puts the logo where it belongs for the camera as it is now, without waiting for a frame. */
+  placeLogo: () => void;
+  /**
+   * While the Interact preview turns the camera, puts it back on your framing for a render; call the
+   * returned function to let the preview carry on.
+   */
+  park: () => () => void;
 };
 
 export type CameraView = 'front' | 'three-quarter' | 'top' | 'low';
@@ -47,13 +54,19 @@ export const bridge: Bridge = {
   snapshot: () => Promise.resolve(null),
   pauseLoop: () => {},
   helpers: new Set(),
+  placeLogo: () => {},
+  park: () => () => {},
 };
 
-/** Hides the editing aids for a render; call the returned function to bring them back. */
+/** Hides the editing aids, and any preview turn, for a render; call the returned function to bring them back. */
 export function hideHelpers(): () => void {
+  const unpark = bridge.park();
   const shown = [...bridge.helpers].filter((h) => h.visible);
   shown.forEach((h) => (h.visible = false));
-  return () => shown.forEach((h) => (h.visible = true));
+  return () => {
+    shown.forEach((h) => (h.visible = true));
+    unpark();
+  };
 }
 
 export function isPerspective(c: Camera | null): c is PerspectiveCamera {
@@ -92,4 +105,15 @@ type LogoEdit = {
 export const useLogoEdit = create<LogoEdit>((set) => ({
   editing: false,
   setEditing: (editing) => set({ editing }),
+}));
+
+type InteractPreview = {
+  /** Interact: the viewport answers the pointer, drags and scrolling the way the web embed will. */
+  on: boolean;
+  setOn: (on: boolean) => void;
+};
+
+export const useInteractPreview = create<InteractPreview>((set) => ({
+  on: false,
+  setOn: (on) => set({ on }),
 }));

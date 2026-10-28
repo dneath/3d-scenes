@@ -338,9 +338,12 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
 
 /** GLB bytes (or glTF JSON) of the current scene, with the motion loop baked in when asked. */
 export async function exportGLTF(opts: ExportOptions, binary: boolean): Promise<{ data: ArrayBuffer | object; notes: string[] }> {
-  const built = buildExportScene(opts);
+  // The camera and logo as you framed them, not as the Interact preview has turned them.
+  const unpark = bridge.park();
+  let built: ReturnType<typeof buildExportScene> | null = null;
   let clones: BufferGeometry[] = [];
   try {
+    built = buildExportScene(opts);
     let animations: AnimationClip[] = [];
     const notes: string[] = [];
     if (opts.loop) {
@@ -353,7 +356,8 @@ export async function exportGLTF(opts: ExportOptions, binary: boolean): Promise<
     return { data: data as ArrayBuffer | object, notes };
   } finally {
     clones.forEach((g) => g.dispose());
-    built.dispose();
+    built?.dispose();
+    unpark();
   }
 }
 
@@ -365,7 +369,14 @@ export async function exportModel(format: ModelFormat, opts: ExportOptions): Pro
     const blob = format === 'glb' ? new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' }) : new Blob([JSON.stringify(data)], { type: 'model/gltf+json' });
     return { blob, notes };
   }
-  const { scene, dispose } = buildExportScene({ ...opts, loop: null });
+  const unpark = bridge.park();
+  let built: ReturnType<typeof buildExportScene>;
+  try {
+    built = buildExportScene({ ...opts, loop: null });
+  } finally {
+    unpark();
+  }
+  const { scene, dispose } = built;
   try {
     switch (format) {
       case 'obj': {

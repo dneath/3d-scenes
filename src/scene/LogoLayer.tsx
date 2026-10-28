@@ -4,7 +4,9 @@
 // as a share of the frame's short side (see src/logo/place.ts). Each fill
 // color is its own mesh: the face is drawn twice, once lit into the scene and
 // once on the brand-face layer that the lens lays over the finished image in
-// exact color. Treatments only change the sides and the glow.
+// exact color. Treatments only change the sides and the glow. When a visitor
+// turns the scene (Interaction), the logo turns and shifts with the forms
+// around it, or stays pinned to the frame, and can drift toward the pointer.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PivotControls } from '@react-three/drei';
@@ -35,6 +37,7 @@ import { mixHex } from '../lib/color';
 import { buildLogoGeometry, logoDepth, parseLogo, type ParsedLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
 import {
+  frameCameraAt,
   liftDirection,
   liveFrameCamera,
   logoPose,
@@ -48,10 +51,14 @@ import {
 import { bridge, useLogoEdit, useSceneInfo } from './bridge';
 import { LOGO_FACE_LAYER } from './effects/BrandFaceEffect';
 import { loopPhase, motionHeld, registerMotion } from './motion';
+import { interactionSettings, swing } from './interaction';
 
 /** How far the glow reaches past the outline, in logo units. */
 const HALO_PAD = 0.45;
 const ONE = new Vector3(1, 1, 1);
+/** At Logo drift 1, with the pointer at an edge: how far the logo shifts (a share of its size) and turns. */
+const DRIFT_SHIFT = 0.3;
+const DRIFT_TURN = (16 * Math.PI) / 180;
 /**
  * The gizmo is drawn in a three-quarter view (looking down and from the right), because squared
  * to the camera its turn and tilt rings would be seen edge-on, on top of the arrows.
@@ -140,6 +147,8 @@ export function LogoLayer() {
   const moving = useDoc((d) => bool(d.motion, 'enabled'));
   const duration = useDoc((d) => num(d.motion, 'duration', 12));
   const hover = moving ? num(vals, 'hover', 0.35) : 0;
+  const interact = interactionSettings(useDoc((d) => d.interact));
+  const drift = interact.on ? interact.drift : 0;
   const phase = useRef(0);
   // The lift eases to its target, so the logo glides forward or back as the camera moves rather than jumping.
   const liftNow = useRef(lift);
@@ -155,7 +164,11 @@ export function LogoLayer() {
     const g = group.current;
     if (!g) return;
     lastTarget.current.copy(t);
-    const cam = liveFrameCamera(camera, t, aspect);
+    const live = liveFrameCamera(camera, t, aspect);
+    // While a visitor turns the scene, In the scene places the logo by the camera as it was before the
+    // turn, so the logo turns and shifts with the forms; Pinned places it by the camera as it is.
+    const turned = swing.rest && !swing.parked ? swing.rest : null;
+    const cam = turned && interact.logo === 'scene' ? frameCameraAt(live, turned.position, turned.target) : live;
     const p = logoPose(cam, dragging.current ?? pose, size);
     const normal = new Vector3(0, 0, 1).applyQuaternion(p.quaternion);
     // Lifted toward the camera past the forms under it; the size below follows the new distance, so it looks the same in the frame.
@@ -169,6 +182,14 @@ export function LogoLayer() {
     r.position.copy(g.position);
     r.quaternion.copy(g.quaternion);
     r.facing.copy(camera.quaternion);
+    // Drift: toward the pointer and turning to meet it, as if it floated nearer than the forms.
+    if (turned && drift > 0) {
+      const { x, y } = swing.look;
+      g.position.addScaledVector(cam.right, x * drift * DRIFT_SHIFT * world).addScaledVector(cam.up, y * drift * DRIFT_SHIFT * world);
+      g.quaternion
+        .premultiply(new Quaternion().setFromAxisAngle(cam.up, x * drift * DRIFT_TURN))
+        .premultiply(new Quaternion().setFromAxisAngle(cam.right, -y * drift * DRIFT_TURN));
+    }
     if (hover > 0) {
       const a = Math.PI * 2 * phase.current;
       g.translateY(hover * 0.035 * world * Math.sin(a));
@@ -176,14 +197,19 @@ export function LogoLayer() {
       g.rotateZ(hover * 0.025 * Math.sin(a));
     }
   };
-  useEffect(
-    () =>
-      registerMotion((t) => {
-        phase.current = t;
-        if (bridge.camera) place.current(bridge.camera, lastTarget.current);
-      }),
-    [],
-  );
+  useEffect(() => {
+    const unregister = registerMotion((t) => {
+      phase.current = t;
+      if (bridge.camera) place.current(bridge.camera, lastTarget.current);
+    });
+    bridge.placeLogo = () => {
+      if (bridge.camera) place.current(bridge.camera, lastTarget.current);
+    };
+    return () => {
+      unregister();
+      bridge.placeLogo = () => {};
+    };
+  }, []);
 
   useFrame(({ camera, controls, clock, invalidate }, delta) => {
     const gap = lift - liftNow.current;
@@ -193,7 +219,7 @@ export function LogoLayer() {
       else liftNow.current = lift;
     }
     if (moving && !motionHeld()) phase.current = loopPhase(clock.elapsedTime, duration);
-    place.current(camera, (controls as OrbitControlsImpl | null)?.target ?? fallback);
+    place.current(camera, swing.rest?.target ?? (controls as OrbitControlsImpl | null)?.target ?? fallback);
     // The gizmo follows the resting pose, squared to the camera so its arrows run across, up and toward you.
     gizmoMatrix.compose(rest.current.position, rest.current.facing, ONE);
   });

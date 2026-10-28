@@ -1,5 +1,7 @@
 // The stage: a letterboxed artboard at the export aspect, framed by
 // registration marks, with the camera bar above and the contact sheet below.
+// Interact (I) turns the stage into the page around a web embed: the scene
+// answers the pointer, drags and scrolling as it will on a website.
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useStore } from '../state/store';
@@ -15,9 +17,10 @@ import { CameraRig } from './CameraRig';
 import { CANVAS_GL, onCanvasCreated, QUALITY_DPR, SceneStack } from './SceneStack';
 import { Capture } from './Capture';
 import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
-import { bridge, useLogoEdit, type CameraView } from './bridge';
+import { bridge, useInteractPreview, useLogoEdit, type CameraView } from './bridge';
+import { input, interactionSettings, pointAt, startDrag, swing } from './interaction';
 import { ContactSheet } from '../ui/ContactSheet';
-import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, FrameCornersIcon, GridNineIcon, PushPinIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, FrameCornersIcon, GridNineIcon, HandPointingIcon, PushPinIcon } from '@phosphor-icons/react';
 import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
 
@@ -32,16 +35,93 @@ export function Viewport() {
   const aspect = aspectRatio(str(view, 'aspect', '16:9'));
 
   const area = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLElement>(null);
+  const artboard = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [guides, setGuides] = useState(false);
   const [dragging, setDragging] = useState(false);
   const logoOn = useStore((s) => bool(s.doc.logo, 'enabled'));
   const editing = useLogoEdit((s) => s.editing);
   const setEditing = useLogoEdit((s) => s.setEditing);
+  const interact = useStore((s) => s.doc.interact);
+  const interactive = bool(interact, 'enabled');
+  const previewing = useInteractPreview((s) => s.on);
+  const setPreviewing = useInteractPreview((s) => s.setOn);
   // Move logo ends when the logo is turned off.
   useEffect(() => {
     if (!logoOn) setEditing(false);
   }, [logoOn, setEditing]);
+  // Interact and Move logo both take the camera, so starting one ends the other; Interact ends when interaction is turned off.
+  useEffect(() => {
+    if (editing) setPreviewing(false);
+  }, [editing, setPreviewing]);
+  useEffect(() => {
+    if (previewing) setEditing(false);
+  }, [previewing, setEditing]);
+  useEffect(() => {
+    if (!interactive) setPreviewing(false);
+  }, [interactive, setPreviewing]);
+
+  // While Interact runs, the stage stands in for the page: the pointer over it, drags on the scene, and the wheel over the scene for scrolling it past.
+  useEffect(() => {
+    const page = stage.current;
+    const board = artboard.current;
+    if (!previewing || !page || !board) return;
+    const settings = () => interactionSettings(useStore.getState().doc.interact);
+    let drag: ReturnType<typeof startDrag> | null = null;
+    let dragPointer = -1;
+    const onMove = (e: PointerEvent) => {
+      const s = settings();
+      if (drag && e.pointerId === dragPointer) drag.move(e.clientX, e.clientY);
+      const r = (s.area === 'scene' ? board : page).getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) pointAt(e.clientX, e.clientY, r);
+      else input.present = false;
+      bridge.invalidate();
+    };
+    const onLeave = () => {
+      input.present = false;
+      bridge.invalidate();
+    };
+    const onDown = (e: PointerEvent) => {
+      const s = settings();
+      if (!s.drag || !e.isPrimary || e.button !== 0) return;
+      drag = startDrag(e.clientX, e.clientY, board.getBoundingClientRect().width, s);
+      dragPointer = e.pointerId;
+      board.setPointerCapture(e.pointerId);
+      board.dataset.dragging = '';
+      bridge.invalidate();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== dragPointer) return;
+      drag.end();
+      drag = null;
+      delete board.dataset.dragging;
+      bridge.invalidate();
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (settings().scroll === 0) return;
+      e.preventDefault();
+      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? board.clientHeight : 1);
+      // Scrolling down carries the scene up the page, from coming in (1) toward leaving (−1); about one screen either way.
+      input.scroll = Math.max(-1, Math.min(1, input.scroll - px / 700));
+      bridge.invalidate();
+    };
+    page.addEventListener('pointermove', onMove);
+    page.addEventListener('pointerleave', onLeave);
+    board.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    board.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      page.removeEventListener('pointermove', onMove);
+      page.removeEventListener('pointerleave', onLeave);
+      board.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      board.removeEventListener('wheel', onWheel);
+      delete board.dataset.dragging;
+    };
+  }, [previewing]);
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -66,6 +146,9 @@ export function Viewport() {
       const edit = useLogoEdit.getState();
       if (e.key === 'l' && !e.metaKey && !e.ctrlKey && bool(useStore.getState().doc.logo, 'enabled')) edit.setEditing(!edit.editing);
       if (e.key === 'Escape' && edit.editing) edit.setEditing(false);
+      const preview = useInteractPreview.getState();
+      if (e.key === 'i' && !e.metaKey && !e.ctrlKey && bool(useStore.getState().doc.interact, 'enabled')) preview.setOn(!preview.on);
+      if (e.key === 'Escape' && preview.on) preview.setOn(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -73,6 +156,19 @@ export function Viewport() {
 
   const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[str(view, 'quality', 'balanced')] ?? 1.5);
   const loop = bool(view, 'turntable') || grainAnimated || moving ? 'always' : 'demand';
+  const tryIt = interactionSettings(interact);
+  const hint = editing
+    ? 'Arrows move the logo · Rings turn it · Esc to finish'
+    : previewing
+      ? [
+          tryIt.area === 'scene' ? 'Move the pointer over the scene' : 'Move the pointer around the stage',
+          tryIt.drag ? 'Drag to turn it' : null,
+          tryIt.scroll !== 0 ? 'Scroll over it to scroll it past' : null,
+          'I or Esc to stop',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : 'Drag to orbit · Right-drag to pan · Scroll to zoom';
 
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
@@ -90,6 +186,7 @@ export function Viewport() {
 
   return (
     <section
+      ref={stage}
       className={styles.stage}
       aria-label="Viewport"
       onDragOver={(e) => {
@@ -139,6 +236,18 @@ export function Viewport() {
             <ArrowsOutCardinalIcon /> Move logo
           </Button>
         ) : null}
+        {interactive ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={previewing}
+            onClick={() => setPreviewing(!previewing)}
+            title="Interact: try the scene as a visitor will on a website. It answers the pointer, drags and scrolling as set in Lens → Interaction (I). Esc to stop."
+          >
+            <HandPointingIcon /> Interact
+          </Button>
+        ) : null}
         <span className={styles.spacer} />
         <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().pin()} title="Pin this frame to the contact sheet (P)">
           <PushPinIcon /> Pin frame
@@ -147,7 +256,13 @@ export function Viewport() {
 
       <div className={styles.area} ref={area}>
         <CanvasDotPattern offset={{ x: 0, y: 0 }} scale={1} />
-        <div className={styles.artboard} style={{ width: box.w, height: box.h }} data-transparent={transparent || undefined}>
+        <div
+          ref={artboard}
+          className={styles.artboard}
+          style={{ width: box.w, height: box.h }}
+          data-transparent={transparent || undefined}
+          data-grab={(previewing && tryIt.drag) || undefined}
+        >
           <Canvas
             className={styles.canvas}
             dpr={dpr}
@@ -164,6 +279,7 @@ export function Viewport() {
             <SceneStack />
           </Canvas>
           <Marks guides={guides} box={box} />
+          {previewing ? <Needles box={box} /> : null}
         </div>
         {dragging ? (
           <div className={styles.dropOverlay}>
@@ -178,12 +294,39 @@ export function Viewport() {
         </span>
         <span>{GENERATORS[generator].name}</span>
         <span>{str(view, 'aspect', '16:9')}</span>
-        <span className={styles.hint}>
-          {editing ? 'Arrows move the logo · Rings turn it · Esc to finish' : 'Drag to orbit · Right-drag to pan · Scroll to zoom'}
-        </span>
+        <span className={styles.hint}>{hint}</span>
       </div>
       <ContactSheet />
     </section>
+  );
+}
+
+/** While Interact runs: ember needles on the edge rulers mark where the scene hears the pointer, eased as it follows. */
+function Needles({ box }: { box: { w: number; h: number } }) {
+  const across = useRef<HTMLSpanElement>(null);
+  const up = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    let last = '';
+    const draw = () => {
+      const sign = bool(useStore.getState().doc.interact, 'invert') ? -1 : 1;
+      const x = ((sign * swing.look.x * box.w) / 2).toFixed(1);
+      const y = ((-sign * swing.look.y * box.h) / 2).toFixed(1);
+      if (`${x},${y}` !== last && across.current && up.current) {
+        last = `${x},${y}`;
+        across.current.style.transform = `translateX(${x}px)`;
+        up.current.style.transform = `translateY(${y}px)`;
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [box.w, box.h]);
+  return (
+    <div className={styles.marks} aria-hidden="true">
+      <span ref={across} className={styles.needleAcross} />
+      <span ref={up} className={styles.needleUp} />
+    </div>
   );
 }
 

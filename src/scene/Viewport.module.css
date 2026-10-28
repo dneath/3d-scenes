@@ -131,6 +131,37 @@
   background-repeat: repeat-y;
 }
 
+/* Interact: where the scene hears the pointer, as ember needles on the rulers. */
+.needleAcross,
+.needleUp {
+  position: absolute;
+  background: var(--ember);
+  border-radius: 1px;
+}
+
+.needleAcross {
+  left: calc(50% - 1px);
+  top: -12px;
+  width: 2px;
+  height: 9px;
+}
+
+.needleUp {
+  top: calc(50% - 1px);
+  left: -12px;
+  width: 9px;
+  height: 2px;
+}
+
+/* Interact with Drag to turn: the scene can be grabbed. */
+.artboard[data-grab] {
+  cursor: grab;
+}
+
+.artboard[data-grab][data-dragging] {
+  cursor: grabbing;
+}
+
 .thirds {
   position: absolute;
   inset: 0;

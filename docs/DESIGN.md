@@ -22,7 +22,7 @@ The interface follows five gates: intent, domain, validation, variance and ban l
 | `--ember` (also `--link`) | `#e87035` | the orange of Daniel Neath's portfolio (orange-6); 5.4:1 on the panels |
 | `--ember-deep` (also `--accent`) | `#ba4a00` | filled selections under white text (5.2:1) |
 
-- **Signature element: ember marks what is live.** The seed digits and the needle on the seed scale, the selected look and generator, the on state of every switch, the active tab and segment, a locked section's padlock, the selected gradient stop, and the frame numbers on the contact sheet. The artboard keeps its registration corners and edge rulers.
+- **Signature element: ember marks what is live.** The seed digits and the needle on the seed scale, the selected look and generator, the on state of every switch, the active tab and segment, a locked section's padlock, the selected gradient stop, the frame numbers on the contact sheet, and the needles on the artboard's rulers that track the pointer while Interact runs. The artboard keeps its registration corners and edge rulers.
 - **Defaults rejected:**
   1. The kit's blue link and accent colors. Instead: ember, so the only warm marks on screen are the ones you can act on.
   2. Inter at 11–12px with labels at 60% opacity. Instead: Instrument Sans for labels and JetBrains Mono for readouts, one size step larger (12, 13 and 14px), with labels at 86%.

@@ -12,6 +12,7 @@ import { aspectRatio } from '../state/doc';
 import { bool, num, str } from '../state/params';
 import { exportGLTF, type ExportOptions } from './exporters';
 import { environmentHDR } from './envExport';
+import { describeInteraction } from './interaction';
 
 export type Kit = { blob: Blob; notes: string[] };
 
@@ -241,7 +242,8 @@ export async function blenderKit(doc: Doc, opts: ExportOptions, base: string, fp
   return { blob: new Blob([zipSync(files, { level: 6 }) as BlobPart], { type: 'application/zip' }), notes };
 }
 
-export type WebOptions = { parallax: number; backdrop: boolean };
+/** How the scene answers visitors travels in scene.json (its Interaction settings), not in the tag. */
+export type WebOptions = { backdrop: boolean };
 
 function page(title: string, aspect: number, body: string) {
   return `<!doctype html>
@@ -264,19 +266,26 @@ ${body}
 `;
 }
 
-function elementTag(web: WebOptions, poster: string, inline?: string) {
-  const attrs = [inline ? null : 'src="scene.json"', `poster="${poster}"`, `parallax="${web.parallax}"`].filter(Boolean).join(' ');
+function elementTag(poster: string, inline?: string) {
+  const attrs = [inline ? null : 'src="scene.json"', `poster="${poster}"`].filter(Boolean).join(' ');
   return inline ? `<formscape-scene ${attrs}>\n<script type="application/json">${inline}</script>\n</formscape-scene>` : `<formscape-scene ${attrs}></formscape-scene>`;
 }
 
-function webReadme(o: { name: string; tag: string; aspect: string; sizeKB: number; notes: string[] }) {
+function webReadme(o: { name: string; tag: string; aspect: string; sizeKB: number; interaction: string[]; notes: string[] }) {
   return `# ${o.name}: a Formscape web embed
 
 The scene exactly as you made it, live on any website. \`<formscape-scene>\` runs
 Formscape's own renderer (the same materials, light, backdrop, glow, depth of
 field, grade, grain and logo) and rebuilds the scene from \`scene.json\`, so the
-page shows what the editor showed. The loop plays seamlessly and the camera
-eases a few degrees toward the pointer.
+page shows what the editor showed. The loop plays seamlessly, and the scene
+answers visitors the way you set it in Formscape (Lens → Interaction).
+
+## How it answers visitors
+
+${o.interaction.map((l) => `- ${l}`).join('\n')}
+
+To change this, open the scene in Formscape, adjust Lens → Interaction (Interact in
+the viewport tries it) and export again: it lives in \`scene.json\`.
 
 | File | What it is |
 | --- | --- |
@@ -332,13 +341,14 @@ ${o.tag
 | --- | --- | --- |
 | \`src\` | scene.json | Scene to load (or put the JSON in a \`<script type="application/json">\` inside the element) |
 | \`poster\` | none | Image shown until the first frame is ready |
-| \`parallax\` | 0.5 | 0–1; how far the camera follows the pointer, 0 turns it off |
-| \`follow\` | window | \`element\` measures the pointer against the element instead |
 | \`paused\` | off | Holds the loop on its first frame |
+| \`interactive\` | as set | \`off\` ignores the pointer, tilt, drags and scrolling |
+| \`follow\` | as set | \`window\` measures the pointer across the whole page, \`element\` only over the scene |
+| \`parallax\` | as set | Older snippets: 0–1 sets the pointer turn (1 is 10° side to side, 6° up and down) |
 
-The element respects \`prefers-reduced-motion\` (holds still, no pointer follow), pauses
-while off screen or in a background tab, and fires a \`load\` event once the first frame
-is drawn. Its renderer state is shared, so use one per page.
+The element respects \`prefers-reduced-motion\` (holds still and ignores the visitor),
+pauses while off screen or in a background tab, and fires a \`load\` event once the
+first frame is drawn. Its renderer state is shared, so use one per page.
 
 It reads as an image to screen readers, labeled "Animated 3D scene". Give it an
 \`aria-label\` that says what it shows, or \`aria-hidden="true"\` if it's decoration.
@@ -384,20 +394,31 @@ export async function webEmbed(doc: Doc, web: WebOptions, base: string): Promise
   const scene = JSON.stringify(writeSceneFile(sceneDoc, useAssets.getState(), frameWidth));
   const poster = await posterImage(doc, transparent);
   const aspect = aspectRatio(str(doc.view, 'aspect', '16:9'));
-  const tag = elementTag(web, poster.name);
+  const tag = elementTag(poster.name);
   const moduleTag = '<script type="module" src="./formscape-scene.js"></script>';
   // The preview inlines the scene and the element, so it opens straight from disk.
-  const previewTag = elementTag(web, poster.name, scene.replace(/</g, '\\u003c'));
+  const previewTag = elementTag(poster.name, scene.replace(/</g, '\\u003c'));
   const inlineModule = `<script type="module">\n${player.replace(/<\/script/gi, '<\\/script')}\n</script>`;
+  const interactive = bool(doc.interact, 'enabled');
   if (transparent) notes.push('The backdrop is left out, so the scene sits on your page.');
-  if (bool(doc.motion, 'enabled') === false) notes.push('Motion is off, so the embed holds still apart from the pointer follow.');
+  if (bool(doc.motion, 'enabled') === false)
+    notes.push(interactive ? 'Motion is off, so the embed holds still until a visitor turns it.' : 'Motion and interaction are off, so the embed holds still.');
   const files: Record<string, Uint8Array> = {
     'formscape-scene.js': strToU8(player),
     'scene.json': strToU8(scene),
     [poster.name]: poster.bytes,
     'index.html': strToU8(page(base, aspect, `${tag}\n${moduleTag}`)),
     'preview.html': strToU8(page(base, aspect, `${previewTag}\n${inlineModule}`)),
-    'README.md': strToU8(webReadme({ name: base, tag, aspect: str(doc.view, 'aspect', '16:9'), sizeKB: Math.round(player.length / 1024), notes })),
+    'README.md': strToU8(
+      webReadme({
+        name: base,
+        tag,
+        aspect: str(doc.view, 'aspect', '16:9'),
+        sizeKB: Math.round(player.length / 1024),
+        interaction: describeInteraction(doc.interact, bool(doc.logo, 'enabled')),
+        notes,
+      }),
+    ),
   };
   return { blob: new Blob([zipSync(files, { level: 6 }) as BlobPart], { type: 'application/zip' }), notes };
 }

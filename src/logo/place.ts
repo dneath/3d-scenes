@@ -4,7 +4,9 @@
 // frame (Across and Up, as shares of the frame) and nearer or deeper (Forward,
 // as a share of the camera's distance), and either way it can be turned,
 // tilted and rolled. The pose is anchored to the frame, so it holds its spot
-// as you orbit, and its size in the frame never changes with depth.
+// as you orbit, and its size in the frame never changes with depth. When a
+// visitor turns the scene (src/scene/interaction.ts), it's anchored to the
+// frame as it was before the turn, so it moves with the forms.
 //
 // One formula serves the document (for building geometry around the logo)
 // and the live camera (for drawing it), so the two agree whenever the camera
@@ -163,6 +165,12 @@ export function liveFrameCamera(camera: Camera, target: Vector3, aspect: number)
     return { position, forward, right, up, distance, fov: 0, aspect, orthoHeight: (c.top - c.bottom) / c.zoom };
   }
   return { position, forward, right, up, distance, fov: (camera as PerspectiveCamera).fov, aspect };
+}
+
+/** The same lens moved to look at `target` from `position`: the camera before a visitor's swing turned it. */
+export function frameCameraAt(cam: FrameCamera, position: Vector3, target: Vector3): FrameCamera {
+  const { forward, right, up } = logoBasis(position, target);
+  return { ...cam, position: position.clone(), forward, right, up, distance: Math.max(1e-3, position.distanceTo(target)) };
 }
 
 /** The saved camera pose as a FrameCamera. */

@@ -11,6 +11,7 @@ import {
   EFFECTS,
   FUZZ,
   GRADE,
+  INTERACT,
   LIGHTING,
   LOGO,
   MATERIAL,
@@ -36,7 +37,8 @@ export type SectionKey =
   | 'view'
   | 'fuzz'
   | 'motion'
-  | 'logo';
+  | 'logo'
+  | 'interact';
 
 export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   composition: COMPOSITION,
@@ -52,6 +54,7 @@ export const SECTION_DEFS: Record<SectionKey, ParamDef[]> = {
   fuzz: FUZZ,
   motion: MOTION,
   logo: LOGO,
+  interact: INTERACT,
 };
 
 /** The logo file travels with the document, so saved looks and look files keep it. */

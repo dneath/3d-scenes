@@ -517,6 +517,95 @@ export const MOTION: ParamDef[] = [
   range('patternFlow', 'Pattern flow', 0, 4, 0, { step: 1, digits: 0, rand: false, when: (v) => v.enabled === true, hint: 'Pattern cells that slide past per loop.' }),
 ];
 
+const interactive = (v: Values) => v.enabled === true;
+
+/**
+ * How the scene answers a visitor on a web page. The web embed carries these, and Interact (I) in the
+ * viewport previews them. Shuffle never touches them: they belong to the page, not the look.
+ */
+export const INTERACT: ParamDef[] = [
+  toggle('enabled', 'Interactive', true, {
+    rand: false,
+    hint: 'On a website, the scene turns a few degrees to face the pointer. Interact (I) in the viewport lets you try it here.',
+  }),
+  range('across', 'Side to side', 0, 30, 5, { ...deg, rand: false, when: interactive, hint: 'How far the scene turns when the pointer reaches the left or right edge. 0 holds it level.' }),
+  range('up', 'Up and down', 0, 20, 3, { ...deg, rand: false, when: interactive, hint: 'How far it turns when the pointer reaches the top or bottom edge.' }),
+  range('settle', 'Settle', 0.1, 2, 0.5, {
+    step: 0.05,
+    unit: 's',
+    digits: 2,
+    rand: false,
+    when: interactive,
+    hint: 'How long the scene takes to catch up with the pointer. Longer feels heavier and calmer.',
+  }),
+  select(
+    'area',
+    'Follows',
+    [
+      ['page', 'Whole page'],
+      ['scene', 'Over scene'],
+    ],
+    'page',
+    {
+      display: 'segmented',
+      rand: false,
+      when: interactive,
+      hint: 'Whole page: the pointer anywhere on the page turns it, measured from the page’s center. Over scene: only while the pointer is over the scene, measured from its own center.',
+    },
+  ),
+  toggle('invert', 'Turn away', false, { rand: false, when: interactive, hint: 'Turns the scene away from the pointer instead of toward it.' }),
+  toggle('recenter', 'Return to rest', true, {
+    rand: false,
+    when: interactive,
+    hint: 'Eases back to your framing when the pointer leaves. Off holds the last turn until the pointer comes back.',
+  }),
+  toggle('tilt', 'Phone tilt', true, {
+    rand: false,
+    when: interactive,
+    hint: 'On phones and tablets, which have no pointer, tilting the device turns the scene instead. The angle it’s held at becomes the rest. iPhone asks for permission on the first tap.',
+  }),
+  toggle('drag', 'Drag to turn', false, {
+    rand: false,
+    when: interactive,
+    hint: 'Visitors can grab the scene and turn it further. On phones, side-to-side drags turn it and up-and-down drags still scroll the page.',
+  }),
+  range('dragReach', 'Drag reach', 10, 180, 60, {
+    ...deg,
+    rand: false,
+    when: (v) => interactive(v) && v.drag === true,
+    hint: 'How far a drag across the whole scene turns it.',
+  }),
+  toggle('spring', 'Spring back', true, { rand: false, when: (v) => interactive(v) && v.drag === true, hint: 'Eases back to your framing when let go. Off leaves it where it was dropped.' }),
+  range('scroll', 'Scroll turn', -90, 90, 0, {
+    ...deg,
+    bipolar: true,
+    rand: false,
+    when: interactive,
+    hint: 'Turns the scene as the page scrolls past: this far one way as it comes into view, your framing when it’s centered on screen, this far the other way as it leaves. In the viewport, scroll over the frame while Interact is on.',
+  }),
+  select(
+    'logo',
+    'Logo',
+    [
+      ['scene', 'In the scene'],
+      ['pinned', 'Pinned'],
+    ],
+    'scene',
+    {
+      display: 'segmented',
+      rand: false,
+      when: interactive,
+      hint: 'In the scene: the logo turns and shifts with the forms around it, as one of them. Pinned: it holds its spot in the frame and keeps facing the viewer while the forms move behind it.',
+    },
+  ),
+  range('logoDrift', 'Logo drift', 0, 1, 0.35, {
+    step: 0.01,
+    rand: false,
+    when: interactive,
+    hint: 'Extra movement for the logo alone: it drifts toward the pointer and turns to meet it, as if it floated a little nearer than the forms.',
+  }),
+];
+
 export const IMPORTED: ParamDef[] = [
   range('depth', 'Extrude', 0, 3, 0.4, { step: 0.01, rand: [0.05, 1.2] }),
   toggle('bevel', 'Bevel', true, { rand: 0.7 }),

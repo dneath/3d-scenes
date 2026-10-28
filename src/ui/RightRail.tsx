@@ -1,7 +1,7 @@
 // Right rail: how it looks. Surface, light, world, lens, and output, as tabs
 // so each set of instruments gets the full height.
 import { useRef, useState } from 'react';
-import { ImageIcon } from '@phosphor-icons/react';
+import { HandPointingIcon, ImageIcon } from '@phosphor-icons/react';
 import { Button, TabsControl } from '../toolcraft/ui';
 import { useStore } from '../state/store';
 import type { SectionKey } from '../state/doc';
@@ -16,6 +16,7 @@ import { ColorList, PaletteEditor } from './controls/PaletteEditor';
 import { GradientEditor } from './controls/GradientEditor';
 import { ExportPanel } from './ExportPanel';
 import { toast } from './toast';
+import { useInteractPreview } from '../scene/bridge';
 
 const TABS = [
   { value: 'surface', label: 'Surface' },
@@ -165,6 +166,26 @@ function BackdropImage() {
   );
 }
 
+/** The Interaction controls, the logo's only while a logo is on, and a way to try them in the viewport. */
+function InteractionParams() {
+  const logoOn = useStore((s) => s.doc.logo.enabled === true);
+  const on = useStore((s) => s.doc.interact.enabled === true);
+  const previewing = useInteractPreview((s) => s.on);
+  const setPreviewing = useInteractPreview((s) => s.setOn);
+  return (
+    <>
+      <Params section="interact" skip={logoOn ? undefined : ['logo', 'logoDrift']} />
+      {on ? (
+        <Row>
+          <Button type="button" variant="outline" size="sm" aria-pressed={previewing} onClick={() => setPreviewing(!previewing)} title="Try it in the viewport (I)">
+            <HandPointingIcon /> {previewing ? 'Stop interacting' : 'Try it in the viewport'}
+          </Button>
+        </Row>
+      ) : null}
+    </>
+  );
+}
+
 function LensTab() {
   return (
     <>
@@ -177,6 +198,13 @@ function LensTab() {
         description="A subtle loop: ripples through the forms, objects floating, wind in grass and particles. Every movement repeats exactly once per loop."
       >
         <Params section="motion" />
+      </Section>
+      <Section
+        title="Interaction"
+        onReset={reset('interact')}
+        description="How the scene answers visitors in the web embed: it turns to face the pointer, and can follow phone tilt, drags and scrolling. Your logo can move with it."
+      >
+        <InteractionParams />
       </Section>
       <Section title="Effects" lock="lens" onReset={reset('effects')}>
         <Params section="effects" />

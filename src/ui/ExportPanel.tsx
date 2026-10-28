@@ -7,7 +7,7 @@ import { renderImage } from '../scene/renderImage';
 import type { ExportOptions, ModelFormat } from '../scene/exporters';
 import { insideArtifact, saveFile } from '../lib/save';
 import { GENERATORS } from '../generators';
-import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon, ImagesIcon } from '@phosphor-icons/react';
+import { BrowserIcon, CopyIcon, CubeIcon, DownloadSimpleIcon, FilmStripIcon, FolderOpenIcon, HandPointingIcon, ImagesIcon } from '@phosphor-icons/react';
 import { Button, ControlFieldLabelHelpProvider, SegmentedControl, SelectControl, SwitchControl } from '../toolcraft/ui';
 import { Note, Row, Section } from './Section';
 import { toast } from './toast';
@@ -15,6 +15,8 @@ import { intakeFile } from '../lib/intake';
 import { canEncodeVideoHere } from '../lib/capabilities';
 import { LOOKS } from '../state/looks';
 import { PACK_FRAMES } from '../scene/packFrames';
+import { useInteractPreview } from '../scene/bridge';
+import { describeInteraction } from '../scene/interaction';
 import { bool, num } from '../state/params';
 
 const SIZES: [string, string][] = [
@@ -70,8 +72,9 @@ export function ExportPanel() {
   const [shapeKeys, setShapeKeys] = useState('12');
   const [kit, setKit] = useState(true);
   const [kitFps, setKitFps] = useState('30');
-  const [parallax, setParallax] = useState('0.5');
   const [webBackdrop, setWebBackdrop] = useState(doc.background.type !== 'transparent');
+  const previewing = useInteractPreview((s) => s.on);
+  const setPreviewing = useInteractPreview((s) => s.setOn);
   const [packLooks, setPackLooks] = useState<'current' | 'all'>('current');
   const [packAspects, setPackAspects] = useState<string[]>(['16:9', '9:16']);
   const [packEdge, setPackEdge] = useState('2560');
@@ -305,19 +308,16 @@ export function ExportPanel() {
           This {moving ? 'looping ' : ''}scene, live on any website and drawn by Formscape's own renderer, so it looks exactly as it does here. A{' '}
           {'<formscape-scene>'} element, the scene file and copy-paste snippets for HTML and React.
         </Note>
-        <Row>
-          <SegmentedControl
-            name="Pointer follow"
-            value={parallax}
-            options={[
-              { value: '0', label: 'Off' },
-              { value: '0.3', label: 'Subtle' },
-              { value: '0.6', label: 'Medium' },
-              { value: '1', label: 'Strong' },
-            ]}
-            onValueChange={setParallax}
-          />
-        </Row>
+        <Note>
+          {describeInteraction(doc.interact, bool(doc.logo, 'enabled')).join(' ')} Set it in Lens → Interaction.
+        </Note>
+        {bool(doc.interact, 'enabled') ? (
+          <Row>
+            <Button type="button" variant="outline" size="sm" aria-pressed={previewing} onClick={() => setPreviewing(!previewing)} title="Try it in the viewport (I)">
+              <HandPointingIcon /> {previewing ? 'Stop interacting' : 'Try it in the viewport'}
+            </Button>
+          </Row>
+        ) : null}
         <Toggle label="Backdrop" checked={webBackdrop} onChange={setWebBackdrop} hint="Keeps the scene's backdrop. Off leaves the canvas transparent, so the scene sits on your page." />
         <Row>
           <Button
@@ -331,7 +331,7 @@ export function ExportPanel() {
                 toast('Building the web embed…');
                 await new Promise((r) => setTimeout(r, 30));
                 const { webEmbed } = await import('../scene/handoff');
-                const { blob, notes } = await webEmbed(doc, { parallax: Number(parallax), backdrop: webBackdrop }, slug(doc));
+                const { blob, notes } = await webEmbed(doc, { backdrop: webBackdrop }, slug(doc));
                 if ((await saveFile(`${slug(doc)}-web.zip`, blob)) === 'saved') report('web embed', blob, notes);
               })
             }

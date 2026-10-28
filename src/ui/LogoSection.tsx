@@ -12,7 +12,7 @@ import { SAMPLE_LOGO } from '../logo/sample';
 import { Note, Row, Section } from './Section';
 import { ParamList } from './controls/ParamList';
 import { CLEAR_RATIO, findClearerSeed, measureLegibility, type Legibility } from '../logo/legibility';
-import { useLogoEdit } from '../scene/bridge';
+import { useInteractPreview, useLogoEdit } from '../scene/bridge';
 
 // Where the logo sits and how it's turned, then how it looks.
 const SPLIT = LOGO.findIndex((d) => d.key === 'makeRoom') + 1;
@@ -34,7 +34,9 @@ export function LogoSection() {
   const seed = useStore((s) => s.doc.seed);
   const [checkedSeed, setCheckedSeed] = useState<number | null>(null);
   const [searched, setSearched] = useState<'moved' | 'stayed' | null>(null);
+  // Contrast is measured against your framing, so a running Interact preview stops first.
   const check = async () => {
+    useInteractPreview.getState().setOn(false);
     setChecking('check');
     setSearched(null);
     try {
@@ -45,6 +47,7 @@ export function LogoSection() {
     }
   };
   const findSeed = async () => {
+    useInteractPreview.getState().setOn(false);
     setChecking('find');
     try {
       const best = await findClearerSeed(12, (n) => setChecking(`find:${n}`));
