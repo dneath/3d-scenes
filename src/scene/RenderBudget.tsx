@@ -7,7 +7,9 @@
 // and never twice within a few seconds. Glass refraction renders at a share of
 // the canvas set by Quality. Exports ignore all of this and render at full
 // resolution (see renderImage and loopVideo). Continuous rendering is paced
-// here too, at 60 fps.
+// here too, at 60 fps. When the resolution does change, the canvas is redrawn
+// in the same task, so the browser never shows it cleared, and a GPU context
+// that was lost (a driver reset, the GPU switching) is redrawn once restored.
 import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useStore } from '../state/store';
@@ -19,11 +21,15 @@ export const TRANSMISSION_SCALE: Record<string, number> = { draft: 0.5, balanced
 export function RenderBudget({ baseDpr, transmission, watching }: { baseDpr: number; transmission: number; watching: boolean }) {
   const gl = useThree((s) => s.gl);
   const setDpr = useThree((s) => s.setDpr);
+  const advance = useThree((s) => s.advance);
   const [auto, setAuto] = useState(1);
 
   useEffect(() => {
-    setDpr(Math.max(0.75, baseDpr * auto));
-  }, [baseDpr, auto, setDpr]);
+    const next = Math.max(0.75, baseDpr * auto);
+    if (Math.abs(gl.getPixelRatio() - next) < 1e-3) return;
+    setDpr(next);
+    advance(performance.now());
+  }, [baseDpr, auto, setDpr, gl, advance]);
 
   useEffect(() => {
     gl.transmissionResolutionScale = transmission;
@@ -79,6 +85,13 @@ export function RenderBudget({ baseDpr, transmission, watching }: { baseDpr: num
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [watching, invalidate]);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const restored = () => invalidate();
+    canvas.addEventListener('webglcontextrestored', restored);
+    return () => canvas.removeEventListener('webglcontextrestored', restored);
+  }, [gl, invalidate]);
 
   return null;
 }

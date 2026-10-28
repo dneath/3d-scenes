@@ -1,40 +1,41 @@
 // Imported: your own SVG (extruded and beveled) or 3D model, arranged and
 // then styled by the same palette, material and pattern controls.
-import { BufferGeometry, Color, ExtrudeGeometry, type Shape } from 'three';
-import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
+//
+// Each filled path of the SVG becomes its own solid (see src/logo for how
+// outlines are read and extruded), stacked forward by the layer gap. With no
+// gap the paths are cut to what shows of them, so they sit flush as a mosaic
+// instead of overlapping in one plane (which would flicker).
+import { BufferGeometry } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../lib/rng';
 import { bool, num, str, type Values } from '../state/params';
 import { IMPORTED } from '../state/sections';
 import type { SvgSource } from '../state/assets';
+import { readOutline, type Poly } from '../logo/outline';
+import { bevelField, buildSolid } from '../logo/extrude';
 import { fitGeometries } from './geometry-utils';
 import type { GeneratorDef, GenItem, Vec3 } from './types';
 import type { Material } from 'three';
 
 type Unit = { geometry: BufferGeometry; color?: string; material?: Material; name: string };
 
-type ParsedSvg = { layers: { shapes: Shape[]; color: string }[]; strokeOnly: boolean };
+type ParsedSvg = { layers: { color: string; own: Poly[]; visible: Poly[] }[]; strokeOnly: boolean };
 
 const parseCache = new Map<string, ParsedSvg>();
 
-export function parseSvg(text: string): ParsedSvg {
-  const hit = parseCache.get(text);
+/** Curve detail 4…64 as how far a flattened curve may stray (unit space): 24 is the logo's half-pixel standard. */
+function flatnessFor(curveSegments: number) {
+  return Math.min(0.02, Math.max(0.00003, 0.0004 * (24 / Math.max(1, curveSegments)) ** 2));
+}
+
+export function parseSvg(text: string, curveSegments = 24): ParsedSvg {
+  const key = `${curveSegments}:${text}`;
+  const hit = parseCache.get(key);
   if (hit) return hit;
-  const data = new SVGLoader().parse(text);
-  const layers: ParsedSvg['layers'] = [];
-  let strokes = 0;
-  for (const path of data.paths) {
-    const style = (path.userData?.style ?? {}) as { fill?: string; stroke?: string };
-    if (style.fill === 'none' || style.fill === 'transparent') {
-      if (style.stroke && style.stroke !== 'none') strokes++;
-      continue;
-    }
-    const shapes = SVGLoader.createShapes(path);
-    if (!shapes.length) continue;
-    layers.push({ shapes, color: `#${(path.color ?? new Color(0x888888)).getHexString()}` });
-  }
-  const parsed = { layers, strokeOnly: layers.length === 0 && strokes > 0 };
+  const o = readOutline(text, { flatness: flatnessFor(curveSegments), perPath: true });
+  const parsed: ParsedSvg = { layers: o?.paths ?? [], strokeOnly: !!o && !o.layers.length && o.strokes > 0 };
   if (parseCache.size > 8) parseCache.clear();
-  parseCache.set(text, parsed);
+  parseCache.set(key, parsed);
   return parsed;
 }
 
@@ -56,47 +57,40 @@ function svgUnits(src: SvgSource, v: Values): Unit[] {
   const hit = unitCache.get(key);
   if (hit) return hit;
 
-  const parsed = parseSvg(src.text);
+  const parsed = parseSvg(src.text, Math.round(num(v, 'curveSegments', 24)));
   if (!parsed.layers.length) return [];
 
-  // Measure in SVG units first so depth and bevel can be given in world units.
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const l of parsed.layers)
-    for (const s of l.shapes)
-      for (const p of s.getPoints(8)) {
-        minX = Math.min(minX, p.x);
-        maxX = Math.max(maxX, p.x);
-        minY = Math.min(minY, p.y);
-        maxY = Math.max(maxY, p.y);
-      }
-  const span = Math.max(maxX - minX, maxY - minY) || 1;
+  // The outline is in unit space (longest side 1); depth and bevel are given in world units.
   const size = num(v, 'size', 5);
-  const k = size / span; // world units per SVG unit
-  const depth = num(v, 'depth', 0.4);
+  const depth = Math.max(0.0005, num(v, 'depth', 0.4));
   const bevel = bool(v, 'bevel');
-  const bevelSize = Math.min(num(v, 'bevelSize', 0.04), size * 0.05);
-  const bevelThickness = num(v, 'bevelThickness', 0.05);
+  const bevelSize = bevel ? Math.min(num(v, 'bevelSize', 0.04), size * 0.05) : 0;
+  const bevelThickness = bevel ? num(v, 'bevelThickness', 0.05) : 0;
   const gap = num(v, 'layerGap', 0.02);
+  // Below about a hundredth of a percent of the artwork, a gap can't keep two faces apart on screen.
+  const flush = gap < size * 0.002;
 
-  const units: Unit[] = parsed.layers.map((layer, i) => {
-    const geometry = new ExtrudeGeometry(layer.shapes, {
-      depth: Math.max(0.0005, depth) / k,
-      bevelEnabled: bevel && (bevelSize > 0 || bevelThickness > 0),
-      bevelSize: bevelSize / k,
-      bevelThickness: bevelThickness / k,
-      bevelSegments: Math.round(num(v, 'bevelSegments', 4)),
-      curveSegments: Math.round(num(v, 'curveSegments', 24)),
-      steps: 1,
-    });
-    // SVG's Y axis points down: mirror, then restore winding so faces point out.
-    geometry.scale(k, -k, k);
-    flipWinding(geometry);
-    geometry.translate(0, 0, i * gap);
-    normalizeExtrudeUVs(geometry, size);
-    return { geometry, color: layer.color, name: `Path ${i + 1}` };
+  const units: Unit[] = [];
+  parsed.layers.forEach((layer, i) => {
+    const polys = flush ? layer.visible : layer.own;
+    if (!polys.length) return;
+    const beveled = bevelSize > 0 && bevelThickness > 0;
+    const field = beveled ? bevelField(polys) : null;
+    const inset = field ? Math.min(bevelSize / size, field.thinHalfWidth * 0.85) : 0;
+    const { parts, backing } = buildSolid(
+      polys,
+      [{ color: layer.color, polys }],
+      { depth: (depth + 2 * bevelThickness) / size, inset, height: bevelThickness / size, segments: num(v, 'bevelSegments', 4) },
+      field,
+      null,
+    );
+    backing.dispose();
+    const geometry = mergeGeometries([parts[0].cap, parts[0].side]) ?? parts[0].side;
+    parts[0].cap.dispose();
+    if (geometry !== parts[0].side) parts[0].side.dispose();
+    geometry.scale(size, size, size);
+    geometry.translate(0, 0, flush ? 0 : i * gap);
+    units.push({ geometry, color: layer.color, name: `Path ${i + 1}` });
   });
   fitGeometries(
     units.map((u) => u.geometry),
@@ -108,50 +102,6 @@ function svgUnits(src: SvgSource, v: Values): Unit[] {
   }
   unitCache.set(key, units);
   return units;
-}
-
-function flipWinding(g: BufferGeometry) {
-  const index = g.getIndex();
-  if (index) {
-    const a = index.array;
-    for (let i = 0; i < a.length; i += 3) {
-      const t = a[i + 1];
-      a[i + 1] = a[i + 2];
-      a[i + 2] = t;
-    }
-    index.needsUpdate = true;
-  } else {
-    for (const name of Object.keys(g.attributes)) {
-      const attr = g.getAttribute(name);
-      const s = attr.itemSize;
-      const arr = attr.array as Float32Array;
-      for (let i = 0; i < attr.count; i += 3) {
-        for (let c = 0; c < s; c++) {
-          const t = arr[(i + 1) * s + c];
-          arr[(i + 1) * s + c] = arr[(i + 2) * s + c];
-          arr[(i + 2) * s + c] = t;
-        }
-      }
-      attr.needsUpdate = true;
-    }
-  }
-  g.computeVertexNormals();
-}
-
-/** ExtrudeGeometry's UVs are in raw shape units; rescale them to ~0..1 across the artwork. */
-function normalizeExtrudeUVs(g: BufferGeometry, size: number) {
-  const uv = g.getAttribute('uv');
-  if (!uv) return;
-  let min = Infinity;
-  let max = -Infinity;
-  for (let i = 0; i < uv.count; i++) {
-    min = Math.min(min, uv.getX(i), uv.getY(i));
-    max = Math.max(max, uv.getX(i), uv.getY(i));
-  }
-  const span = max - min || 1;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - min) / span, (uv.getY(i) - min) / span);
-  uv.needsUpdate = true;
-  void size;
 }
 
 export const imported: GeneratorDef = {

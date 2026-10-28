@@ -34,7 +34,7 @@ describe('logo ingestion', () => {
   });
 
   it('builds caps and sides per color, centered on z = 0', () => {
-    const parts = buildLogoGeometry(logo, 0.2, 0.5);
+    const { parts } = buildLogoGeometry(logo, 0.2, 0.5);
     expect(parts).toHaveLength(2);
     for (const p of parts) {
       expect(p.cap.getAttribute('position').count).toBeGreaterThan(0);
