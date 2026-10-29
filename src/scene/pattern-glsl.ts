@@ -190,13 +190,20 @@ float sfPattern(vec2 uv, float extraSoft) {
   return mix(m, sfPatAverage(sfPatType, sfPatWeight), smoothstep(0.3, 0.6, aa));
 }
 
+// normalize() of a zero vector is undefined and comes out NaN on some GPUs; a pixel whose
+// screen derivatives vanish (a surface seen exactly edge-on) keeps its plain normal instead.
+vec3 sfSafeNormalize(vec3 v, vec3 fallback) {
+  float l = dot(v, v);
+  return l > 1e-30 ? v * inversesqrt(l) : fallback;
+}
+
 vec3 sfPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {
-  vec3 vSigmaX = normalize(dFdx(surfPos));
-  vec3 vSigmaY = normalize(dFdy(surfPos));
+  vec3 vSigmaX = sfSafeNormalize(dFdx(surfPos), vec3(0.0));
+  vec3 vSigmaY = sfSafeNormalize(dFdy(surfPos), vec3(0.0));
   vec3 R1 = cross(vSigmaY, surfNorm);
   vec3 R2 = cross(surfNorm, vSigmaX);
   float fDet = dot(vSigmaX, R1) * faceDir;
   vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
-  return normalize(abs(fDet) * surfNorm - vGrad);
+  return sfSafeNormalize(abs(fDet) * surfNorm - vGrad, surfNorm);
 }
 `;

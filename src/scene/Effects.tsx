@@ -29,6 +29,7 @@ import { bool, num, str } from '../state/params';
 import { GradeEffect, TONE_INDEX } from './effects/GradeEffect';
 import { GrainEffect } from './effects/GrainEffect';
 import { BrandFaceEffect } from './effects/BrandFaceEffect';
+import { SanitizePass } from './effects/SanitizePass';
 import { bridge, useSceneInfo } from './bridge';
 import { addSharpZone, focusPlane } from './focus';
 
@@ -95,6 +96,7 @@ export function Effects() {
   const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
   const gradeFx = useMemo(() => new GradeEffect(), []);
   const grain = useMemo(() => new GrainEffect(), []);
+  const sanitize = useMemo(() => new SanitizePass(), []);
   const brandFace = useMemo(() => new BrandFaceEffect(() => ({ scene: bridge.scene, camera: bridge.camera, logo: bridge.logo, helpers: bridge.helpers })), []);
   // With Make room off, forms can pass in front of the logo, so its exact-color face respects depth.
   brandFace.occlude = useDoc((d) => d.logo.makeRoom === false);
@@ -103,9 +105,9 @@ export function Effects() {
 
   useEffect(
     () => () => {
-      [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace].forEach((e) => e.dispose());
+      [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace, sanitize].forEach((e) => e.dispose());
     },
-    [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace],
+    [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace, sanitize],
   );
 
   useEffect(() => {
@@ -167,9 +169,12 @@ export function Effects() {
 
   // A multisampled buffer can't resolve the depth texture depth of field needs
   // (the blit fails and the frame freezes), so MSAA steps aside while DOF is on.
-  // Changing this rebuilds the composer, which also drops the stale depth texture.
+  // That, or a new camera, needs a new composer: it's mounted fresh (the key)
+  // rather than rebuilt in place, which could draw one frame with the old,
+  // already released one (a black flash).
   return (
-    <EffectComposer ref={setComposer} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
+    <EffectComposer key={`${showDof ? 'dof' : 'msaa'}:${camera.uuid}`} ref={setComposer} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
+      <primitive object={sanitize} />
       {showDof ? <primitive object={dof} /> : null}
       {showBloom ? <primitive object={bloom} /> : null}
       {showDiffusion ? <primitive object={diffusion} /> : null}

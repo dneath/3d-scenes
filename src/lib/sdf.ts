@@ -19,6 +19,8 @@ export type Field2D = {
   max: [number, number];
   /** About half the width of the mark's thinnest strokes (10th percentile of its inner ridge). */
   thinHalfWidth: number;
+  /** Grid spacing, in shape units. */
+  cell: number;
 };
 
 /** `shapes`: each entry is one shape's contours (outline first, then holes). */
@@ -35,7 +37,7 @@ export function buildField2D(shapes: Contour[][], res = 256, padRatio = 0.6): Fi
       x1 = Math.max(x1, x);
       y1 = Math.max(y1, y);
     }
-  if (!Number.isFinite(x0)) return { sample: () => Infinity, min: [0, 0], max: [0, 0], thinHalfWidth: 0 };
+  if (!Number.isFinite(x0)) return { sample: () => Infinity, min: [0, 0], max: [0, 0], thinHalfWidth: 0, cell: 1 };
   const span = Math.max(x1 - x0, y1 - y0, 1e-6);
   const pad = span * padRatio;
   x0 -= pad;
@@ -46,28 +48,12 @@ export function buildField2D(shapes: Contour[][], res = 256, padRatio = 0.6): Fi
   const w = Math.ceil((x1 - x0) / cell) + 1;
   const h = Math.ceil((y1 - y0) / cell) + 1;
 
-  // Scanline fill at cell centers: even-odd within each shape, unioned across shapes.
+  // Scanline fill at grid points: even-odd within each shape, unioned across shapes.
   const inside = new Uint8Array(w * h);
-  const xs: number[] = [];
-  for (const shape of shapes) {
-    for (let j = 0; j < h; j++) {
-      const y = y0 + j * cell;
-      xs.length = 0;
-      for (const c of shape) {
-        for (let k = 0, n = c.length; k < n; k++) {
-          const [ax, ay] = c[k];
-          const [bx, by] = c[(k + 1) % n];
-          if (ay > y !== by > y) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
-        }
-      }
-      xs.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < xs.length; k += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / cell));
-        const i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell));
-        for (let i = i0; i <= i1; i++) inside[j * w + i] = 1;
-      }
-    }
-  }
+  for (const shape of shapes)
+    scanShape(shape, x0, y0, cell, w, h, 0, (j, i0, i1) => {
+      for (let i = i0; i <= i1; i++) inside[j * w + i] = 1;
+    });
 
   const outsideDist = edt(inside, w, h, 1);
   const insideDist = edt(inside, w, h, 0);
@@ -104,7 +90,56 @@ export function buildField2D(shapes: Contour[][], res = 256, padRatio = 0.6): Fi
     const d = field[(j + 1) * w + i + 1];
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
   };
-  return { sample, min: [x0, y0], max: [x1, y1], thinHalfWidth };
+  return { sample, min: [x0, y0], max: [x1, y1], thinHalfWidth, cell };
+}
+
+/**
+ * Scanline fill of one shape (its contours, even-odd) over a w × h grid whose row j and column i sit at
+ * (x0 + (i + offset)·cell, y0 + (j + offset)·cell). Calls `span` with each run of cells inside. Each edge is
+ * visited once and only for the rows it crosses, so cost follows the outline, not rows × outline.
+ */
+export function scanShape(
+  contours: Contour[],
+  x0: number,
+  y0: number,
+  cell: number,
+  w: number,
+  h: number,
+  offset: number,
+  span: (j: number, i0: number, i1: number) => void,
+) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const c of contours)
+    for (const [, y] of c) {
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  const j0 = Math.max(0, Math.floor((lo - y0) / cell - offset));
+  const j1 = Math.min(h - 1, Math.ceil((hi - y0) / cell - offset));
+  if (j1 < j0) return;
+  const rows: number[][] = Array.from({ length: j1 - j0 + 1 }, () => []);
+  for (const c of contours)
+    for (let k = 0, n = c.length; k < n; k++) {
+      const [ax, ay] = c[k];
+      const [bx, by] = c[(k + 1) % n];
+      if (ay === by) continue;
+      const from = Math.max(j0, Math.floor((Math.min(ay, by) - y0) / cell - offset));
+      const to = Math.min(j1, Math.ceil((Math.max(ay, by) - y0) / cell - offset));
+      for (let j = from; j <= to; j++) {
+        const y = y0 + (j + offset) * cell;
+        if (ay > y !== by > y) rows[j - j0].push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      }
+    }
+  rows.forEach((xs, r) => {
+    if (xs.length < 2) return;
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const i0 = Math.max(0, Math.ceil((xs[k] - x0) / cell - offset));
+      const i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell - offset));
+      if (i0 <= i1) span(j0 + r, i0, i1);
+    }
+  });
 }
 
 /** Distance (in cells) from each cell to the nearest cell whose mask equals `target`. */

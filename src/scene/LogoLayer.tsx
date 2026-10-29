@@ -77,14 +77,17 @@ export function LogoLayer() {
   const treatment = str(vals, 'treatment', 'flat');
   const depth = logoDepth(vals);
   const bevel = treatment === 'extruded' || treatment === 'glass' ? num(vals, 'bevel', 0.35) : 0;
-  const parts = useMemo(() => (logo && !logo.strokeOnly ? buildLogoGeometry(logo, depth, bevel) : []), [logo, depth, bevel]);
+  const built = useMemo(() => (logo && !logo.strokeOnly ? buildLogoGeometry(logo, depth, bevel) : null), [logo, depth, bevel]);
+  const parts = useMemo(() => built?.parts ?? [], [built]);
   useEffect(
-    () => () =>
-      parts.forEach((p) => {
+    () => () => {
+      built?.parts.forEach((p) => {
         p.cap.dispose();
         p.side.dispose();
-      }),
-    [parts],
+      });
+      built?.backing.dispose();
+    },
+    [built],
   );
 
   // Face colors: the file's own, the palette's (one per fill), or one custom color.
@@ -94,16 +97,21 @@ export function LogoLayer() {
   const faceKey = faces.join();
   const glow = num(vals, 'glow', 3);
 
+  // Materials follow the number of colors and the treatment, not the geometry, so dragging Depth or Bevel only swaps meshes.
+  const count = parts.length;
   const mats = useMemo(
     () =>
-      parts.map(() => ({
-        cap: new MeshBasicMaterial({ fog: false, toneMapped: false, name: 'Logo face' }),
+      Array.from({ length: count }, () => ({
+        // Each color's face sits on the plain backing cap, a hair in front of it.
+        cap: new MeshBasicMaterial({ fog: false, toneMapped: false, name: 'Logo face', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
         face: new MeshBasicMaterial({ fog: false, toneMapped: false, name: 'Logo face (exact)' }),
         side: sideMaterial(treatment),
       })),
-    [parts, treatment],
+    [count, treatment],
   );
+  const backingMat = useMemo(() => new MeshBasicMaterial({ fog: false, toneMapped: false, name: 'Logo backing' }), []);
   useEffect(() => () => mats.forEach((m) => [m.cap, m.face, m.side].forEach((x) => x.dispose())), [mats]);
+  useEffect(() => () => backingMat.dispose(), [backingMat]);
   useLayoutEffect(() => {
     mats.forEach((m, i) => {
       const hex = faces[i];
@@ -111,6 +119,7 @@ export function LogoLayer() {
       m.cap.color.set(hex).multiplyScalar(treatment === 'light' ? 1 + glow * 0.4 : 1);
       paintSide(m.side, treatment, hex, glow, depth);
     });
+    if (mats[0]) backingMat.color.copy(mats[0].cap.color);
     bridge.invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mats, faceKey, treatment, glow, depth]);
@@ -312,6 +321,7 @@ export function LogoLayer() {
       {haloOn && halo ? (
         <mesh geometry={halo.geometry} material={halo.material} position={[0, 0, -depth / 2 - 0.002]} renderOrder={-1} userData={{ noExport: true }} />
       ) : null}
+      {built ? <mesh geometry={built.backing} material={backingMat} userData={{ noExport: true }} /> : null}
       {parts.map((p, i) => (
         <group key={i} name={`Logo ${p.color}`}>
           <mesh name="Logo face" geometry={p.cap} material={mats[i].cap} castShadow />
