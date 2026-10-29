@@ -63,3 +63,23 @@ describe('randomness and color', () => {
     expect(rgbToHex(sampleStops([{ color: '#000000', pos: 0.2 }, { color: '#ffffff', pos: 0.8 }], 0))).toBe('#000000');
   });
 });
+
+describe('contact sheet', () => {
+  it('removes, clears and puts frames back where they were', async () => {
+    const { useStore } = await import('./store');
+    const entry = (id: number) => ({ id, doc: { ...defaultDoc(), seed: id }, thumb: null, label: `F${id}` });
+    useStore.setState({ sheet: [entry(3), entry(2), entry(1)] });
+    const gone = useStore.getState().removeSheet(2)!;
+    expect(gone.index).toBe(1);
+    expect(useStore.getState().sheet.map((e) => e.id)).toEqual([3, 1]);
+    expect(useStore.getState().removeSheet(99)).toBeNull();
+    useStore.getState().putSheet([gone.entry], gone.index);
+    expect(useStore.getState().sheet.map((e) => e.id)).toEqual([3, 2, 1]);
+    const all = useStore.getState().clearSheet();
+    expect(useStore.getState().sheet).toEqual([]);
+    useStore.getState().putSheet(all, 0);
+    // Putting back twice never duplicates a frame.
+    useStore.getState().putSheet(all, 0);
+    expect(useStore.getState().sheet.map((e) => e.id)).toEqual([3, 2, 1]);
+  });
+});

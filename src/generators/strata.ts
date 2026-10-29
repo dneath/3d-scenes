@@ -83,24 +83,32 @@ export const strata: GeneratorDef = {
     const spread = num(v, 'spread', 1);
     const casing = bool(v, 'casing');
 
-    // Blocks stand in a loose row that steps back, the tallest near the middle.
+    // Blocks stand in a row that steps back from the middle, the tallest there, the others turned a
+    // little toward it like pieces on a display. Each is spaced by its turned footprint, so neighbors
+    // never run into each other, with Spread setting the gap.
     const order = Array.from({ length: blocks }, (_, i) => i);
     const mid = (blocks - 1) / 2;
     const items: GenItem[] = [];
     let index = 0;
-    let x = 0;
-    const placed: { x: number; w: number; d: number; h: number; z: number }[] = [];
+    const placed: { x: number; w: number; d: number; h: number; z: number; turn: number }[] = [];
     for (const i of order) {
-      const w = size * rng.range(1.1, 1.6) * (1 - Math.abs(i - mid) * 0.12);
-      const d = size * rng.range(1, 1.4);
-      const h = w * tall * rng.range(0.85, 1.2) * (1 - Math.abs(i - mid) * 0.15);
-      placed.push({ x, w, d, h, z: -Math.abs(i - mid) * size * 0.5 * rng.range(0.6, 1.4) + rng.range(-0.3, 0.3) * size });
-      x += w * (0.95 + 0.25 * spread) + size * 0.2 * spread;
+      const side = mid > 0 ? (i - mid) / mid : 0;
+      const w = size * rng.range(1.1, 1.5) * (1 - Math.abs(i - mid) * 0.12);
+      const d = size * rng.range(1, 1.3);
+      const h = w * tall * rng.range(0.9, 1.15) * (1 - Math.abs(i - mid) * 0.15);
+      const z = -Math.abs(i - mid) * size * 0.55 * rng.range(0.8, 1.2);
+      const turn = -side * 0.3 + rng.range(-0.06, 0.06);
+      placed.push({ x: 0, w, d, h, z, turn });
     }
+    const halfX = (p: (typeof placed)[number]) => (Math.abs(p.w * Math.cos(p.turn)) + Math.abs(p.d * Math.sin(p.turn))) / 2;
+    const gap = size * 0.3 * spread;
+    placed.forEach((p, i) => {
+      if (i > 0) p.x = placed[i - 1].x + halfX(placed[i - 1]) + halfX(p) + gap;
+    });
     // Center the row; with a logo, open a gap at the middle. With an odd count the middle block
     // steps back behind the logo instead, so the logo stands in front of it, flanked by the others.
-    const span = x;
-    placed.forEach((p) => (p.x += p.w / 2 - span / 2));
+    const span = placed.length ? (placed[0].x + placed[placed.length - 1].x) / 2 : 0;
+    placed.forEach((p) => (p.x -= span));
     if (logo && blocks > 1)
       placed.forEach((p, i) => {
         if (blocks % 2 === 1 && i === (blocks - 1) / 2) p.z -= p.d + size * 0.5;
@@ -110,7 +118,7 @@ export const strata: GeneratorDef = {
 
     placed.forEach((p, block) => {
       const corner = Math.min(p.w, p.d) * 0.26 * roundness + 0.01;
-      const turn = rng.range(-0.35, 0.35);
+      const turn = p.turn;
       const pos: Vec3 = [p.x, 0, p.z];
       const phase = rng.range(0, Math.PI * 2);
       const tilt = rng.range(-0.4, 0.4);

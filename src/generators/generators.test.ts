@@ -79,3 +79,39 @@ describe('generators', () => {
     expect(outward).toBeGreaterThan(36);
   });
 });
+
+describe('layouts', () => {
+  it('strata blocks never run into each other, at any spread', () => {
+    const g = GENERATORS.strata;
+    for (const blocks of [3, 5])
+      for (let seed = 1; seed <= 6; seed++) {
+        const items = g.build({ ...defaultsOf(g.params), blocks, layers: 2, spread: 0.5 }, { seed, assets });
+        const spans = items
+          .filter((it) => it.name === 'Casing')
+          .map((it) => {
+            it.geometry.computeBoundingBox();
+            const box = it.geometry.boundingBox!;
+            const w = box.max.x - box.min.x;
+            const d = box.max.z - box.min.z;
+            const turn = it.rotation?.[1] ?? 0;
+            const half = (Math.abs(w * Math.cos(turn)) + Math.abs(d * Math.sin(turn))) / 2;
+            const x = it.position?.[0] ?? 0;
+            return [x - half, x + half];
+          })
+          .sort((a, b) => a[0] - b[0]);
+        for (let i = 1; i < spans.length; i++) expect(spans[i][0]).toBeGreaterThan(spans[i - 1][1]);
+      }
+  }, 30000);
+
+  it('a wall pushes its pieces out only when Push out asks', () => {
+    const g = GENERATORS.stilllife;
+    const v = { ...defaultsOf(g.params), arrange: 'grid', kit: 'boxes', count: 60, size: 0.6, tumble: 0 };
+    const depth = (relief: number) => g.build({ ...v, relief }, { seed: 9, assets }).map((it) => it.position?.[2] ?? 0);
+    const flat = depth(0);
+    const pushed = depth(0.8);
+    const cell = 0.6 * 1.25;
+    const range = (z: number[]) => Math.max(...z) - Math.min(...z);
+    expect(range(flat)).toBeLessThanOrEqual(0.3 * cell + 1e-9);
+    expect(range(pushed)).toBeGreaterThan(cell);
+  });
+});

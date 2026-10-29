@@ -62,6 +62,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Shareable links** with the look compressed into the URL, and a shared look library for a team.
 - **History panel** that names each undo step.
 - **Favorites** on the contact sheet, kept between sessions.
+- **My palettes follow-ups**: rename and reorder saved palettes, and let Shuffle draw from them as well as the reference palettes.
 - **Presets per generator** (e.g. several Folds starting points) alongside the full Looks.
 
 ## Quality and performance

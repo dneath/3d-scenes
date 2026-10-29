@@ -37,6 +37,11 @@
   flex: 1;
 }
 
+/* Too narrow for every label: buttons keep their icons (named for screen readers and tooltips). */
+.cameraBar[data-compact] .label {
+  display: none;
+}
+
 .area {
   position: relative;
   display: grid;

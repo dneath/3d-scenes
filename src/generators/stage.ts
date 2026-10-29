@@ -349,9 +349,12 @@ function gallery(v: Values, rng: Rng, logo: boolean): GenItem[] {
     });
   }
 
+  // With a logo the set sits lower, so the logo floats inside the arch above the top step instead of
+  // pushing the steps apart; the arch grows by as much, so its curve stays clear above the logo.
+  const extra = logo ? Math.max(0, stepsTop - 0.9 * S) : 0;
   // A thin glass arch standing around the stairs.
   const archW = 4.4 * S;
-  const archH = Math.max(5.2 * S, stepsTop + archW * 0.75);
+  const archH = Math.max(5.2 * S, stepsTop + archW * 0.75) + extra;
   items.push({
     geometry: archBand(archW, archH, 0.1 * S, 0.11 * S),
     position: [dir * 0.15 * S, 0, 0.75 * S],
@@ -418,7 +421,7 @@ function gallery(v: Values, rng: Rng, logo: boolean): GenItem[] {
     });
   }
 
-  // Frame the stairs a little below center.
-  const lower = 2.3 * S;
+  // Frame the stairs a little below center (lower still with a logo, see above).
+  const lower = 2.3 * S + extra;
   return items.map((it) => ({ ...it, position: [it.position![0], it.position![1] - lower, it.position![2]] as Vec3 }));
 }

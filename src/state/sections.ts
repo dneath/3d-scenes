@@ -128,6 +128,11 @@ export const MATERIAL: ParamDef[] = [
     rand: [0.1, 0.7],
     hint: 'How much of its palette color glass keeps. Low is clear glass with a hint of color; high is colored acrylic.',
   }),
+  range('glassClarity', 'See-through', 0, 1, 0, {
+    step: 0.01,
+    rand: false,
+    hint: 'How clearly you can see through glass, whether it comes from the finish or the piece is glass by design: higher is smoother, thinner and lighter in the body, so what sits behind it shows sharply. 0 keeps the glass as the finish, frost and tint set it.',
+  }),
   range('opacity', 'Opacity', 0.05, 1, 1, { step: 0.01, rand: false }),
   toggle('flat', 'Faceted', false, { rand: 0.05 }),
   toggle('wireframe', 'Wireframe', false, { rand: false }),
@@ -658,6 +663,22 @@ export const FUZZ: ParamDef[] = [
   range('flow', 'Flow', 0, 1, 0, { step: 0.01, when: fuzzy, rand: [0, 0.6], hint: 'Combs every strand the same way, so long grass and fur read as flowing.' }),
   range('flowAngle', 'Flow direction', -180, 180, 0, { step: 1, unit: '°', digits: 0, bipolar: true, when: (v) => fuzzy(v) && Number(v.flow) > 0 }),
   range('layers', 'Quality', 8, 64, 32, { step: 1, digits: 0, when: fuzzy, rand: false, hint: 'More shells look finer and cost more to draw.' }),
+  toggle('blades', 'Flat blades', false, {
+    when: fuzzy,
+    rand: false,
+    hint: 'Grows flat blades that taper to a point and each curve their own way, like grass, instead of round strands.',
+  }),
+  select(
+    'baseFrom',
+    'Strand color',
+    [
+      ['surface', 'Surface'],
+      ['custom', 'Custom'],
+    ],
+    'surface',
+    { display: 'segmented', when: fuzzy, rand: false, hint: 'Surface grows strands in each object’s own palette color. Custom grows them all in one color, like a green lawn on any palette.' },
+  ),
+  color('baseColor', 'Strand base', '#122c0d', { when: (v) => fuzzy(v) && v.baseFrom === 'custom', hint: 'The color at the root; strands lighten toward the tip color.' }),
   select(
     'tipFrom',
     'Tip color',
@@ -677,9 +698,23 @@ export const FUZZ: ParamDef[] = [
   toggle('onPattern', 'Grow on pattern', false, { when: fuzzy, rand: false, hint: 'Only grows where the Pattern prints, for patchy flocking.' }),
 ];
 
-export const FUZZ_STYLES: Record<string, Record<string, number>> = {
-  velvet: { length: 0.03, density: 180, thickness: 0.9, clump: 0.05, droop: 0 },
-  moss: { length: 0.12, density: 110, thickness: 0.85, clump: 0.5, droop: 0.1 },
-  grass: { length: 0.3, density: 70, thickness: 0.7, clump: 0.3, droop: 0.35 },
-  fur: { length: 0.22, density: 120, thickness: 0.6, clump: 0.6, droop: 0.55 },
+/** Starting points per style. Grass brings its own deep greens, so it reads as a lawn on any palette. */
+export const FUZZ_STYLES: Record<string, Record<string, number | string | boolean>> = {
+  velvet: { length: 0.03, density: 180, thickness: 0.9, clump: 0.05, droop: 0, flow: 0, blades: false, baseFrom: 'surface', tipFrom: 'light' },
+  moss: { length: 0.12, density: 110, thickness: 0.85, clump: 0.5, droop: 0.1, flow: 0, blades: false, baseFrom: 'surface', tipFrom: 'light' },
+  grass: {
+    length: 0.34,
+    density: 90,
+    thickness: 0.8,
+    clump: 0.35,
+    droop: 0.3,
+    flow: 0.25,
+    blades: true,
+    baseFrom: 'custom',
+    baseColor: '#122c0d',
+    tipFrom: 'custom',
+    tipColor: '#4c7f25',
+    rootShade: 0.7,
+  },
+  fur: { length: 0.22, density: 120, thickness: 0.6, clump: 0.6, droop: 0.55, flow: 0, blades: false, baseFrom: 'surface', tipFrom: 'light' },
 };

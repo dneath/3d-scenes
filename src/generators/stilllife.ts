@@ -22,6 +22,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng, type Rng } from '../lib/rng';
+import { createNoise3 } from '../lib/noise';
 import { num, range, select, str, type Values } from '../state/params';
 import type { GeneratorDef, GenItem, Vec3 } from './types';
 
@@ -342,6 +343,12 @@ export const stilllife: GeneratorDef = {
     range('steps', 'Terraces', 0, 1, 0.45, { step: 0.01, when: (v) => v.arrange === 'iso', hint: 'Share of plinth cells raised into stepped blocks.' }),
     range('tumble', 'Tumble', 0, 1, 0.4, { step: 0.01, when: (v) => v.arrange !== 'iso', hint: 'Random rotation. Piled shapes only spin on the ground.' }),
     range('roundness', 'Roundness', 0, 1, 0.3, { step: 0.01, hint: 'Corner radius for blocks.' }),
+    range('relief', 'Push out', 0, 1, 0, {
+      step: 0.01,
+      rand: [0, 0.6],
+      when: (v) => v.arrange === 'grid',
+      hint: 'Pieces stand out of the wall in smooth swells, like a pin-art relief, so the wall has depth and casts shadows on itself.',
+    }),
   ],
   build(v: Values, { seed, logo }) {
     const rng = createRng(seed, 'stilllife');
@@ -359,7 +366,7 @@ export const stilllife: GeneratorDef = {
         ? isometric(rng, kit, count, size, sizeVar, spread, num(v, 'steps', 0.45), roundness, !!logo)
         : arrange === 'cluster'
           ? cluster(rng, kit, count, size, sizeVar, spread, tumble, roundness, !!logo)
-          : loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness);
+          : loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness, num(v, 'relief', 0));
     // Solid primitives keep their shape around a logo: they move aside instead of denting.
     return items.map((it) => ({ ...it, rigid: true }));
   },
@@ -489,8 +496,10 @@ function cluster(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar:
   return items;
 }
 
-function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number): GenItem[] {
+function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number, relief = 0): GenItem[] {
   const items: GenItem[] = [];
+  // The wall's relief: a smooth field of swells, so neighbors push out together.
+  const swell = arrange === 'grid' && relief > 0 ? createNoise3(Math.floor(rng() * 1e6), 'wall') : null;
   const placed: { c: Vector3; r: number }[] = [];
   const fits = (c: Vector3, r: number, pad = 1.02) => placed.every((o) => o.c.distanceTo(c) > (o.r + r) * pad);
   const sizes = Array.from({ length: count }, () => size * (1 - sizeVar * rng() * 0.75)).sort((a, b) => b - a);
@@ -526,7 +535,8 @@ function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: n
       const cell = size * 1.25 * spread;
       const cx = i % cols;
       const cy = Math.floor(i / cols);
-      pos = new Vector3((cx - (cols - 1) / 2) * cell, ((rows - 1) / 2 - cy) * cell, rng.range(-0.15, 0.15) * cell);
+      const push = swell ? relief * cell * 2.4 * Math.max(0, 0.5 + 0.75 * swell(cx * 0.21, cy * 0.21, 0.5)) : 0;
+      pos = new Vector3((cx - (cols - 1) / 2) * cell, ((rows - 1) / 2 - cy) * cell, rng.range(-0.15, 0.15) * cell + push);
       rot = [rng.range(-0.6, 0.6) * tumble + (Math.PI / 2) * (shape === 'disc' || shape === 'torus' ? 1 : 0), rng.range(-0.6, 0.6) * tumble, 0];
     } else if (arrange === 'tower') {
       const below = placed.length ? placed[placed.length - 1] : null;

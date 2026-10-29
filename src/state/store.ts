@@ -50,6 +50,12 @@ type Actions = {
   pin: () => void;
   addSheet: (thumb: string | null, label: string) => void;
   restoreSheet: (id: number) => void;
+  /** Takes one frame off the contact sheet, returning it and where it was so it can be put back. */
+  removeSheet: (id: number) => { entry: SheetEntry; index: number } | null;
+  /** Empties the contact sheet, returning what was on it. */
+  clearSheet: () => SheetEntry[];
+  /** Puts frames back (an undone delete or clear). */
+  putSheet: (entries: SheetEntry[], index: number) => void;
   clearCapture: () => void;
   setUiHidden: (hidden: boolean) => void;
 };
@@ -210,6 +216,26 @@ export const useStore = create<State & Actions>((set, get) => ({
     get().edit(() => entry.doc);
     set((s) => ({ cameraRequest: s.cameraRequest + 1 }));
   },
+  removeSheet: (id) => {
+    const { sheet } = get();
+    const index = sheet.findIndex((e) => e.id === id);
+    if (index < 0) return null;
+    set({ sheet: sheet.filter((e) => e.id !== id) });
+    return { entry: sheet[index], index };
+  },
+  clearSheet: () => {
+    const { sheet } = get();
+    set({ sheet: [] });
+    return sheet;
+  },
+  putSheet: (entries, index) =>
+    set((s) => {
+      const have = new Set(s.sheet.map((e) => e.id));
+      const back = entries.filter((e) => !have.has(e.id));
+      const sheet = [...s.sheet];
+      sheet.splice(Math.min(index, sheet.length), 0, ...back);
+      return { sheet: sheet.slice(0, 24) };
+    }),
   clearCapture: () => set({ captureRequest: null }),
   setUiHidden: (uiHidden) => set({ uiHidden }),
 }));

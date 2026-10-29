@@ -118,8 +118,19 @@ float sfFbm(vec2 p) {
 }
 float sfEdge(float d, float w) { return 1.0 - smoothstep(-w, w, d); }
 
-// Coverage 0..1 of the pattern ink at uv. extraSoft widens edges (used for relief).
-float sfPattern(vec2 uv, float extraSoft) {
+// The share of a cell each pattern inks at weight k: what it averages to from far enough away.
+float sfPatAverage(float t, float k) {
+  if (t < 1.5) return k;
+  if (t < 2.5) return 0.785 * k * k;
+  if (t < 3.5) return 1.0 - (1.0 - 0.5 * k) * (1.0 - 0.5 * k);
+  if (t < 6.5) return k;
+  if (t < 7.5) return 0.5 * k * k;
+  return 1.0 - (1.0 - 0.5 * k) * (1.0 - 0.5 * k);
+}
+
+// Coverage 0..1 of the pattern ink at uv, drawn as it is however fine it gets. extraSoft widens edges
+// (used for relief); aa returns how many cells one pixel spans.
+float sfPatternCell(vec2 uv, float extraSoft, out float aa) {
   vec2 p = uv * sfPatRepeat;
   float c = cos(sfPatRot);
   float s = sin(sfPatRot);
@@ -128,7 +139,7 @@ float sfPattern(vec2 uv, float extraSoft) {
   if (sfPatType < 8.5) p.x += sfPatFlow * ((sfPatType > 3.5 && sfPatType < 4.5) ? 2.0 : 1.0);
   else p += sfPatOrbit;
   vec2 fw = fwidth(p);
-  float aa = max(max(fw.x, fw.y), 1e-4);
+  aa = max(max(fw.x, fw.y), 1e-4);
   float w = max(aa * 0.75, sfPatSoft * 0.5 + extraSoft);
   float k = sfPatWeight;
   float t = sfPatType;
@@ -165,8 +176,18 @@ float sfPattern(vec2 uv, float extraSoft) {
     float th = mix(0.72, 0.28, k);
     float sw = 0.04 + sfPatSoft * 0.25 + extraSoft;
     m = smoothstep(th - sw, th + sw, n);
+    aa = 0.0;
   }
   return m;
+}
+
+// The ink as it shows: a cell finer than about two pixels can't be drawn, only its average tone, so it
+// fades to that rather than let the print (or its relief, which shades by its slope) break into moiré.
+// Cut-outs and Grow on pattern decide per pixel, so they read sfPatternCell directly.
+float sfPattern(vec2 uv, float extraSoft) {
+  float aa;
+  float m = sfPatternCell(uv, extraSoft, aa);
+  return mix(m, sfPatAverage(sfPatType, sfPatWeight), smoothstep(0.3, 0.6, aa));
 }
 
 vec3 sfPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {

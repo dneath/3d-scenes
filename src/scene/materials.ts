@@ -6,6 +6,7 @@ import {
   Color,
   DoubleSide,
   FrontSide,
+  MathUtils,
   MeshPhysicalMaterial,
   Vector2,
   Vector3,
@@ -115,8 +116,9 @@ export function createSurfaceMaterial(): SurfaceMaterial {
         if (sfOn > 0.5 && sfPatType > 0.5) {
           sfM = sfPattern(vUv, 0.0);
           sfMs = sfRelief > 0.0 ? sfPattern(vUv, 0.12) : sfM;
+          float sfCellAA;
+          if (sfCut > 0.5 && sfPatternCell(vUv, 0.0, sfCellAA) > 0.5) discard;
         }
-        if (sfCut > 0.5 && sfM > 0.5) discard;
         diffuseColor.rgb = mix(diffuseColor.rgb, sfInk, sfM * sfInkAmt);`,
       )
       .replace(
@@ -392,8 +394,11 @@ export function applySurface(
   const accentFinish = FINISHES[str(base, 'accent', 'none')];
   const role = isGlass(item) ? (item.finish as GlassRole) : null;
   const m: Values = role ? glassValues(role, base) : paint.accent && accentFinish ? { ...base, ...accentFinish } : base;
-  const transmission = num(m, 'transmission', 0);
-  const opacity = num(m, 'opacity', 1);
+  // See-through: glass gets smoother, thinner and lighter in the body, and lets all the light through, so
+  // what's behind it shows sharply. Case walls (shells) are drawn as a thin film instead, so they thin out.
+  const clear = role || num(m, 'transmission', 0) > 0 ? num(base, 'glassClarity', 0) : 0;
+  const transmission = role === 'shell' ? num(m, 'transmission', 0) : MathUtils.lerp(num(m, 'transmission', 0), 1, clear);
+  const opacity = role === 'shell' ? MathUtils.lerp(num(m, 'opacity', 1), 0.07, clear) : num(m, 'opacity', 1);
   const flat = bool(m, 'flat');
   const vertexColors = paint.vertexColors;
   const transparent = opacity < 0.999;
@@ -441,14 +446,19 @@ export function applySurface(
   } else {
     mat.attenuationDistance = Infinity;
   }
-  mat.roughness = num(m, 'roughness', 0.4);
+  // Gel is colored acrylic: clearer means a smoother, sharper surface, but it keeps its color and body.
+  if (clear > 0 && role !== 'gel') {
+    mat.color.lerp(WHITE, clear * 0.7);
+    mat.attenuationDistance *= 1 + clear * 8;
+  }
+  mat.roughness = MathUtils.lerp(num(m, 'roughness', 0.4), 0.01, clear);
   mat.metalness = num(m, 'metalness', 0);
   mat.clearcoat = num(m, 'clearcoat', 0);
   mat.clearcoatRoughness = Math.min(1, mat.roughness * 0.5);
   mat.transmission = transmission;
-  mat.thickness = num(m, 'thickness', 1);
+  mat.thickness = num(m, 'thickness', 1) * (1 - clear * 0.6);
   mat.ior = num(m, 'ior', 1.5);
-  mat.dispersion = transmission > 0 ? num(m, 'dispersion', 0) * 5 : 0;
+  mat.dispersion = transmission > 0 ? num(m, 'dispersion', 0) * 5 * (1 - clear * 0.5) : 0;
   mat.iridescence = num(m, 'iridescence', 0);
   mat.iridescenceIOR = 1.35;
   mat.iridescenceThicknessRange = [100, num(m, 'filmThickness', 520)];

@@ -20,7 +20,7 @@ import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
 import { bridge, useInteractPreview, useLogoEdit, type CameraView } from './bridge';
 import { input, interactionSettings, pointAt, startDrag, swing } from './interaction';
 import { ContactSheet } from '../ui/ContactSheet';
-import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, FrameCornersIcon, GridNineIcon, HandPointingIcon, PushPinIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, EyeIcon, FrameCornersIcon, GridNineIcon, HandPointingIcon, PushPinIcon } from '@phosphor-icons/react';
 import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
 
@@ -36,6 +36,13 @@ export function Viewport() {
 
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const uiHidden = useStore((s) => s.uiHidden);
+  // The camera bar drops its button labels (icons stay, named for screen readers and tooltips) when they
+  // would overflow it, rather than scrolling buttons out of reach. It measures itself with labels on
+  // whenever its set of buttons changes, then keeps that width to compare against.
+  const [compact, setCompact] = useState(false);
+  const fullWidth = useRef(0);
   const artboard = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [guides, setGuides] = useState(false);
@@ -139,6 +146,27 @@ export function Viewport() {
     return () => ro.disconnect();
   }, [aspect]);
 
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const measure = () => {
+      el.removeAttribute('data-compact');
+      const css = getComputedStyle(el);
+      const gap = parseFloat(css.columnGap) || 0;
+      const kids = [...el.children].filter((c) => !c.classList.contains(styles.spacer));
+      fullWidth.current =
+        kids.reduce((w, c) => w + c.getBoundingClientRect().width, 0) + gap * kids.length + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight);
+      const tight = el.clientWidth < fullWidth.current;
+      el.toggleAttribute('data-compact', tight);
+      setCompact(tight);
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    const ro = new ResizeObserver(() => setCompact(el.clientWidth < fullWidth.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [logoOn, interactive, uiHidden]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -200,9 +228,9 @@ export function Viewport() {
       }}
       onDrop={onDrop}
     >
-      <div className={styles.cameraBar} role="toolbar" aria-label="Camera">
-        <Button type="button" variant="outline" size="sm" onClick={() => bridge.frame()} title="Frame the composition (F)">
-          <FrameCornersIcon /> Frame
+      <div ref={bar} className={styles.cameraBar} role="toolbar" aria-label="Camera" data-compact={compact || undefined}>
+        <Button type="button" variant="outline" size="sm" onClick={() => bridge.frame()} title="Frame the composition (F)" aria-label="Frame">
+          <FrameCornersIcon /> <span className={styles.label}>Frame</span>
         </Button>
         <ButtonGroup aria-label="Camera views">
           {views.map(([v, label]) => (
@@ -216,13 +244,22 @@ export function Viewport() {
           variant="outline"
           size="sm"
           aria-pressed={bool(view, 'turntable')}
+          aria-label="Turntable"
           onClick={() => setParam('view', 'turntable', !bool(view, 'turntable'))}
           title="Turntable (T)"
         >
-          <ArrowsClockwiseIcon /> Turntable
+          <ArrowsClockwiseIcon /> <span className={styles.label}>Turntable</span>
         </Button>
-        <Button type="button" variant="outline" size="sm" aria-pressed={guides} onClick={() => setGuides((g) => !g)} title="Guides: thirds, title-safe area and the logo's clear space (G)">
-          <GridNineIcon /> Guides
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={guides}
+          aria-label="Guides"
+          onClick={() => setGuides((g) => !g)}
+          title="Guides: thirds, title-safe area and the logo's clear space (G)"
+        >
+          <GridNineIcon /> <span className={styles.label}>Guides</span>
         </Button>
         {logoOn ? (
           <Button
@@ -230,10 +267,11 @@ export function Viewport() {
             variant="outline"
             size="sm"
             aria-pressed={editing}
+            aria-label="Move logo"
             onClick={() => setEditing(!editing)}
             title="Move logo: drag the arrows to move it, the rings to turn it (L). Esc to finish."
           >
-            <ArrowsOutCardinalIcon /> Move logo
+            <ArrowsOutCardinalIcon /> <span className={styles.label}>Move logo</span>
           </Button>
         ) : null}
         {interactive ? (
@@ -242,16 +280,23 @@ export function Viewport() {
             variant="outline"
             size="sm"
             aria-pressed={previewing}
+            aria-label="Interact"
             onClick={() => setPreviewing(!previewing)}
             title="Interact: try the scene as a visitor will on a website. It answers the pointer, drags and scrolling as set in Lens → Interaction (I). Esc to stop."
           >
-            <HandPointingIcon /> Interact
+            <HandPointingIcon /> <span className={styles.label}>Interact</span>
           </Button>
         ) : null}
         <span className={styles.spacer} />
-        <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().pin()} title="Pin this frame to the contact sheet (P)">
-          <PushPinIcon /> Pin frame
+        <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().pin()} title="Pin this frame to the contact sheet (P)" aria-label="Pin frame">
+          <PushPinIcon /> <span className={styles.label}>Pin frame</span>
         </Button>
+        {/* With the panels hidden, the way back sits at the end of the bar rather than floating over it. */}
+        {uiHidden ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => useStore.getState().setUiHidden(false)} title="Show panels (H or Esc)" aria-label="Show panels">
+            <EyeIcon /> <span className={styles.label}>Show panels</span>
+          </Button>
+        ) : null}
       </div>
 
       <div className={styles.area} ref={area}>

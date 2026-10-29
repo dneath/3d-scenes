@@ -1,6 +1,13 @@
-// The lens: depth of field, glow, diffusion, tone map + grade, fringe,
-// vignette and grain. Effect instances are created once and updated in place
-// so dragging a slider never rebuilds the composer.
+// The lens: depth of field, glow, diffusion, tone map + grade, anti-aliasing,
+// fringe, vignette and grain. Effect instances are created once and updated in
+// place so dragging a slider never rebuilds the composer.
+//
+// Anti-aliasing works in two layers: multisampling smooths geometry edges as
+// the scene is drawn (off while depth of field is on, see below), and SMAA
+// then cleans up what multisampling can't reach: shading and highlight edges,
+// fine pattern detail, the logo's exact-color face, and every edge while depth
+// of field is on. It runs on the graded image, before grain, so the grain
+// stays crisp.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { HalfFloatType, Sphere, Vector2, Vector3 } from 'three';
 import { useThree } from '@react-three/fiber';
@@ -10,6 +17,10 @@ import {
   BloomEffect,
   ChromaticAberrationEffect,
   DepthOfFieldEffect,
+  EdgeDetectionMode,
+  EffectAttribute,
+  SMAAEffect,
+  SMAAPreset,
   VignetteEffect,
   type EffectComposer as ComposerImpl,
 } from 'postprocessing';
@@ -71,6 +82,15 @@ export function Effects() {
     };
     return effect;
   }, [camera]);
+  const smaa = useMemo(() => {
+    const effect = new SMAAEffect({ preset: SMAAPreset.HIGH, edgeDetectionMode: EdgeDetectionMode.COLOR });
+    // SMAA only reads depth for predication, which is off. Asking for a depth texture would make the composer
+    // resolve one from the multisampled buffer, which fails (see the note on multisampling below).
+    (effect as unknown as { setAttributes: (a: number) => void }).setAttributes(EffectAttribute.CONVOLUTION);
+    // Edges in the darks count too: the lens chain works in linear light, where they're small numbers.
+    effect.edgeDetectionMaterial.edgeDetectionThreshold = 0.05;
+    return effect;
+  }, []);
   const fringe = useMemo(() => new ChromaticAberrationEffect({ offset: new Vector2(0.001, 0.001), radialModulation: true, modulationOffset: 0.2 }), []);
   const vignette = useMemo(() => new VignetteEffect({ offset: 0.35, darkness: 0.4 }), []);
   const gradeFx = useMemo(() => new GradeEffect(), []);
@@ -83,9 +103,9 @@ export function Effects() {
 
   useEffect(
     () => () => {
-      [bloom, diffusion, dof, fringe, vignette, gradeFx, grain, brandFace].forEach((e) => e.dispose());
+      [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace].forEach((e) => e.dispose());
     },
-    [bloom, diffusion, dof, fringe, vignette, gradeFx, grain, brandFace],
+    [bloom, diffusion, dof, smaa, fringe, vignette, gradeFx, grain, brandFace],
   );
 
   useEffect(() => {
@@ -156,6 +176,7 @@ export function Effects() {
       <primitive object={gradeFx} />
       {/* After the grade, so the logo's face keeps its exact file colors. */}
       {logoOn ? <primitive object={brandFace} /> : null}
+      <primitive object={smaa} />
       {showFringe ? <primitive object={fringe} /> : null}
       {showVignette ? <primitive object={vignette} /> : null}
       {showGrain ? <primitive object={grain} /> : null}

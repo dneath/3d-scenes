@@ -72,7 +72,8 @@ void main() {
   float m = sfOn > 0.5 && sfPatType > 0.5 ? sfPattern(vUv, 0.0) : 0.0;
   if (uChannel < 0.5) {
     vec3 c = mix(uBase * vColor, sfInk, m * sfInkAmt);
-    float a = (sfCut > 0.5 && m > 0.5) ? 0.0 : 1.0;
+    float cellAA;
+    float a = (sfCut > 0.5 && sfOn > 0.5 && sfPatType > 0.5 && sfPatternCell(vUv, 0.0, cellAA) > 0.5) ? 0.0 : 1.0;
     gl_FragColor = vec4(toSRGB(c), a);
   } else if (uChannel < 1.5) {
     float r = clamp(uRoughness + sfGloss * m, 0.02, 1.0);
