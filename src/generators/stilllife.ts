@@ -366,7 +366,7 @@ export const stilllife: GeneratorDef = {
         ? isometric(rng, kit, count, size, sizeVar, spread, num(v, 'steps', 0.45), roundness, !!logo)
         : arrange === 'cluster'
           ? cluster(rng, kit, count, size, sizeVar, spread, tumble, roundness, !!logo)
-          : loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness, num(v, 'relief', 0));
+          : loose(rng, arrange, kit, count, size, sizeVar, spread, tumble, roundness, num(v, 'relief', 0), seed);
     // Solid primitives keep their shape around a logo: they move aside instead of denting.
     return items.map((it) => ({ ...it, rigid: true }));
   },
@@ -496,10 +496,11 @@ function cluster(rng: Rng, kit: ShapeId[], count: number, size: number, sizeVar:
   return items;
 }
 
-function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number, relief = 0): GenItem[] {
+function loose(rng: Rng, arrange: string, kit: ShapeId[], count: number, size: number, sizeVar: number, spread: number, tumble: number, roundness: number, relief = 0, seed = 0): GenItem[] {
   const items: GenItem[] = [];
-  // The wall's relief: a smooth field of swells, so neighbors push out together.
-  const swell = arrange === 'grid' && relief > 0 ? createNoise3(Math.floor(rng() * 1e6), 'wall') : null;
+  // The wall's relief: a smooth field of swells, so neighbors push out together. Seeded apart from the
+  // layout, so raising Push out from 0 lifts this same wall rather than dealing a new one.
+  const swell = arrange === 'grid' && relief > 0 ? createNoise3(seed, 'wall') : null;
   const placed: { c: Vector3; r: number }[] = [];
   const fits = (c: Vector3, r: number, pad = 1.02) => placed.every((o) => o.c.distanceTo(c) > (o.r + r) * pad);
   const sizes = Array.from({ length: count }, () => size * (1 - sizeVar * rng() * 0.75)).sort((a, b) => b - a);

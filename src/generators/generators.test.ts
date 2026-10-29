@@ -115,3 +115,12 @@ describe('layouts', () => {
     expect(range(pushed)).toBeGreaterThan(cell);
   });
 });
+
+describe('wall relief', () => {
+  it('raising Push out lifts the same wall instead of dealing a new one', () => {
+    const g = GENERATORS.stilllife;
+    const v = { ...defaultsOf(g.params), arrange: 'grid', kit: 'boxes', count: 40, size: 0.6, tumble: 0 };
+    const at = (relief: number) => g.build({ ...v, relief }, { seed: 12, assets }).map((it) => [it.position?.[0], it.position?.[1], it.name]);
+    expect(at(0.3)).toEqual(at(0));
+  });
+});
