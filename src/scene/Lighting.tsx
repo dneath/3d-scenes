@@ -80,6 +80,20 @@ const RIGS: Record<string, Rig> = {
       { form: 'rect', pos: [-12, 2, 0], size: [8, 8], color: '#f4f6ff', intensity: 0.6 },
     ],
   },
+  // A gray paper sweep, as in product and still-life studios: one big soft source overhead, broad fill
+  // from the camera side, soft panels left and right, and the sweep itself bouncing light back in.
+  // Even and forgiving; forms read by gentle gradients instead of hard highlights.
+  seamless: {
+    ambient: '#2b2c2f',
+    formers: [
+      { form: 'rect', pos: [0, 11, 1], size: [16, 12], color: '#ffffff', intensity: 2.2 },
+      { form: 'rect', pos: [0, 2, 12], size: [18, 8], color: '#f7f4ef', intensity: 0.75 },
+      { form: 'rect', pos: [-11, 3, 2], size: [6, 12], color: '#ffffff', intensity: 1.1 },
+      { form: 'rect', pos: [11, 3, 2], size: [6, 12], color: '#ffffff', intensity: 0.7 },
+      { form: 'rect', pos: [0, 3, -12], size: [22, 12], color: '#e9e7e3', intensity: 0.45 },
+      { form: 'rect', pos: [0, -7, 0], size: [24, 24], color: '#d9d6d1', intensity: 0.35 },
+    ],
+  },
   dusk: {
     ambient: '#1b1830',
     formers: [
@@ -162,7 +176,15 @@ export function Lighting() {
     cam.near = 1;
     cam.far = 80;
     cam.updateProjectionMatrix();
-    light.shadow.radius = 1 + soft * 14;
+    // Soft shadows come from a smaller map blurred less, not a sharp map blurred more: the same width of
+    // penumbra, without the grain a few wide filter taps leave, and cheaper to draw.
+    const mapSize = soft < 0.3 ? 2048 : soft < 0.65 ? 1024 : 512;
+    if (light.shadow.mapSize.x !== mapSize) {
+      light.shadow.mapSize.set(mapSize, mapSize);
+      light.shadow.map?.dispose();
+      light.shadow.map = null;
+    }
+    light.shadow.radius = Math.max(1, (1 + soft * 14) * (mapSize / 2048));
     light.shadow.blurSamples = 16;
     light.shadow.bias = -0.0004;
     light.shadow.normalBias = 0.025;
@@ -178,7 +200,6 @@ export function Lighting() {
         intensity={num(lighting, 'keyIntensity', 2)}
         color={str(lighting, 'keyColor', '#ffffff')}
         castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
       />
       <directionalLight ref={rim} position={rimPos} intensity={num(lighting, 'rimIntensity', 1)} color={str(lighting, 'rimColor', '#ffffff')} />
       <hemisphereLight

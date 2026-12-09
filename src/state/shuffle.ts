@@ -58,7 +58,7 @@ export function shuffleDoc(doc: Doc, locks: Record<LockKey, boolean>): Doc {
   }
 
   if (!locks.material) {
-    const finish = rng.pick(['matte', 'satin', 'satin', 'gloss', 'gloss', 'glass', 'frosted', 'metal', 'pearl', 'velvet']);
+    const finish = rng.pick(['matte', 'satin', 'satin', 'gloss', 'gloss', 'glass', 'frosted', 'metal', 'pearl', 'velvet', 'wax']);
     const base: Values = { ...doc.material, ...randomizeValues(MATERIAL, doc.material, rng), ...FINISHES[finish], finish };
     base.roughness = Math.min(1, Math.max(0, Number(base.roughness) + rng.range(-0.12, 0.12)));
     next.material = base;

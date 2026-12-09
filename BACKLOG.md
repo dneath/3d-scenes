@@ -8,6 +8,8 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Exact bevels at tapered tips.** Where an outline narrows below twice the bevel (crescent tips, needle points), the rounded edge follows a distance field sampled at about 1/640 of the mark, so it meets the centerline within a pixel or so of where it should. A straight skeleton would make those tips exact too.
 - **Logo placement follow-ups.** Snap the gizmo to thirds and the title-safe edge, a scale handle tied to Size, and an option to pin the logo to the world (so orbiting reveals it from the side) as well as to the frame.
 - **Interaction follow-ups.** Forms that answer the pointer where it passes (a local ripple or lean), a tap that sends a pulse through the scene, scroll that scrubs the motion loop or dollies the camera as well as turning it, and an option to limit how far an In the scene logo may turn away from the viewer on large drags.
+- **Reef follow-ups.** Open bowls and trumpets as a body (the reel's flared cups with a fringed rim), a tentacle fringe along the frill's edge, ribbons, separate finishes per coat (glossy beads on a waxy body), webbing between coral forks, and a seed wall export like the reel's ending. Faster builds at high counts: write growths straight into typed arrays instead of growing number arrays. Notes: [docs/research/reef-reel-study.md](docs/research/reef-reel-study.md).
+- **Editing by hand.** Click to focus, drag the highlight, single-control locks, a seed wall, then piece selection with overrides, a loop scrubber and camera moves. Ordered plan: [docs/research/scene-editing-ideas.md](docs/research/scene-editing-ideas.md).
 - **Wallpaper pack follow-ups.** Pick which looks go in (not just one or all), add per-device presets (exact phone and monitor sizes), and reframe per aspect so wide frames don't crop the composition's base.
 
 ## Make it feel more like Spline
@@ -23,13 +25,13 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Fuzz in 3D exports**: write fur and grass as hair curves (USD) or alpha cards (GLB) so they survive the trip into Blender and Cinema 4D.
 - **Image and SVG stamps as patterns** (e.g. the repeating "11" glyph on the Insider wallpaper), plus triplanar mapping for imported models with poor UVs.
 - **Per-channel patterns**: a different pattern for color, relief and gloss at once.
-- **Material library** of saved finishes, plus subsurface scattering for wax, skin and soap looks.
+- **Material library** of saved finishes. Translucency and the Wax finish shipped; thickness-aware subsurface (thick bodies glow less than thin tips without per-vertex hints) is still open.
 
 ## Light and world
 
 - **Light rig editor**: drag lightformers around a sphere, add or remove softboxes and strips.
 - **HDRI upload** for reflections and backdrop.
-- **Screen-space ambient occlusion** (N8AO is already a dependency) and contact shadows.
+- **Contact shade follow-ups.** N8AO shipped as an opt-in Light control. Next: keep MSAA with it on (render depth in a separate pre-pass), and a planar contact shadow under forms for Stage floors.
 - **Procedural sky**, height fog, volumetric light shafts.
 - **Mesh-gradient backdrops** with draggable color points.
 - **Palette from image**: drop a photo or wallpaper and extract its palette the way the reference palettes were built.

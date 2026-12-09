@@ -50,6 +50,16 @@ export type PatternUniforms = {
   sfWavePhase: IUniform<number>;
   sfWobble: IUniform<number>;
   sfWobbleFreq: IUniform<number>;
+  /** How far strand tips travel in the current (world units), and the current's spatial frequency. */
+  /** 1 swells along the ripple axis instead of each vertex's normal, for pieces that must stay joined. */
+  sfWobbleShared: IUniform<number>;
+  sfSway: IUniform<number>;
+  sfSwayFreq: IUniform<number>;
+  /** Translucency: how much light scatters into the surface, and the color it takes on the way. */
+  sfScatter: IUniform<number>;
+  sfScatterColor: IUniform<Color>;
+  /** 1 uses sfScatterColor as is; 0 derives a deeper version of each pixel's own color. */
+  sfScatterCustom: IUniform<number>;
   /** The logo's center and view axis in world space, and the radius around it where motion settles (0: no logo). */
   sfLogoCenter: IUniform<Vector3>;
   sfLogoAxis: IUniform<Vector3>;
@@ -88,26 +98,132 @@ export function createPatternUniforms(): PatternUniforms {
     sfWavePhase: { value: 0 },
     sfWobble: { value: 0 },
     sfWobbleFreq: { value: 0.3 },
+    sfWobbleShared: { value: 0 },
+    sfSway: { value: 0 },
+    sfSwayFreq: { value: 0.1 },
+    sfScatter: { value: 0 },
+    sfScatterColor: { value: new Color('#ff8a6b') },
+    sfScatterCustom: { value: 0 },
     sfLogoCenter: { value: new Vector3() },
     sfLogoAxis: { value: new Vector3(0, 0, 1) },
     sfLogoR: { value: 0 },
   };
 }
 
+/** Per-vertex values handed from the vertex shader to the fragment shader, each only when its attribute is there. */
+const SURFACE_VARYINGS_GLSL = /* glsl */ `
+#ifdef SF_EDGE
+varying float vSfEdge;
+#endif
+#ifdef SF_SWAY
+varying float vSfH;
+#endif
+#ifdef SF_OCC
+varying float vSfOcc;
+#endif
+`;
+
+/**
+ * Translucency, the look of wax, soap, jade, skin and coral: light enters the surface, scatters, and
+ * comes out somewhere else, colored by what it passed through. Three cheap parts stand in for it:
+ * - wrapped light: each light reaches a little past where the surface turns away from it, and what it
+ *   adds is the deeper scattered color, so the terminator softens and warms instead of cutting to gray;
+ * - back light: a light behind a thin part shows through it, strongest where it's thinnest (polyp tips);
+ * - the room's light from the far side (added after the lights), the same way.
+ * Each light's own shadow still applies, so a lit form never glows inside its own shadow.
+ */
+const SCATTER_GLSL = /* glsl */ `
+uniform float sfScatter;
+uniform vec3 sfScatterColor;
+uniform float sfScatterCustom;
+vec3 sfScatterCol;
+float sfThin;
+// A deeper version of a surface color: richer chroma; pale surfaces scatter warm, like wax and skin.
+vec3 sfDeep(vec3 c) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float hi = max(c.r, max(c.g, c.b));
+  float chroma = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
+  vec3 rich = max(vec3(0.0), mix(vec3(l), c, 1.7));
+  return mix(rich * vec3(1.0, 0.8, 0.68), rich, smoothstep(0.05, 0.3, chroma));
+}
+void RE_Direct_SF(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  if (sfScatter <= 0.0) return;
+  float nl = dot(geometryNormal, directLight.direction);
+  float w = 0.6 * sfScatter;
+  float wrapped = clamp((nl + w) / (1.0 + w), 0.0, 1.0);
+  float extra = max(0.0, wrapped - clamp(nl, 0.0, 1.0));
+  vec3 through = normalize(directLight.direction + geometryNormal * 0.45);
+  float back = pow(clamp(dot(geometryViewDir, -through), 0.0, 1.0), 3.0) * sfThin;
+  reflectedLight.directDiffuse += directLight.color * sfScatterCol * (extra * 1.25 + back * 1.6) * sfScatter * RECIPROCAL_PI;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_SF
+`;
+
 export function createSurfaceMaterial(): SurfaceMaterial {
   const mat = new MeshPhysicalMaterial() as SurfaceMaterial;
   const sf = createPatternUniforms();
   mat.userData = { sf, surface: true };
   mat.defines = { ...(mat.defines ?? {}), USE_UV: '' };
-  mat.customProgramCacheKey = () => 'seedform-surface-v5';
+  mat.customProgramCacheKey = () => 'seedform-surface-v7';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sf);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${MOTION_VERTEX_GLSL}\n#ifdef SF_EDGE\nattribute float edge;\nvarying float vSfEdge;\n#endif`)
+      .replace('#include <common>', `#include <common>\n${MOTION_VERTEX_GLSL}\n${SURFACE_VARYINGS_GLSL}\n#ifdef SF_EDGE\nattribute float edge;\n#endif\n#ifdef SF_OCC\nattribute float occlusion;\n#endif`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nvec3 sfDisp = sfMotion(position, objectNormal);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += sfDisp;\n#ifdef SF_EDGE\nvSfEdge = edge;\n#endif`);
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\ntransformed += sfDisp;\n#ifdef SF_EDGE\nvSfEdge = edge;\n#endif\n#ifdef SF_SWAY\nvSfH = sway;\n#endif\n#ifdef SF_OCC\nvSfOcc = occlusion;\n#endif`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}\n#ifdef SF_EDGE\nvarying float vSfEdge;\n#endif`)
+      .replace('#include <common>', `#include <common>\n${PATTERN_UNIFORMS_GLSL}\n${PATTERN_FN_GLSL}\n${SURFACE_VARYINGS_GLSL}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SCATTER_GLSL}`)
+      .replace(
+        '#include <lights_physical_fragment>',
+        /* glsl */ `#include <lights_physical_fragment>
+        sfScatterCol = sfScatterCustom > 0.5 ? sfScatterColor : sfDeep(material.diffuseColor);
+        #ifdef SF_SWAY
+        sfThin = mix(0.3, 1.0, vSfH);
+        #else
+        sfThin = 0.3;
+        #endif`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        /* glsl */ `#include <lights_fragment_end>
+        #if defined( USE_ENVMAP ) && defined( STANDARD )
+        if (sfScatter > 0.0) {
+          // Light from the far side, through the body: strongest where it's thin.
+          reflectedLight.indirectDiffuse += getIBLIrradiance(-geometryNormal) * BRDF_Lambert(sfScatterCol) * sfScatter * sfThin * 0.7;
+        }
+        #endif`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `#include <aomap_fragment>
+        #ifdef SF_OCC
+        {
+          // Baked occlusion (a reef's crowded roots and the body under them): the sky and the room's
+          // light can't reach in, and only some of the key does.
+          float sfAo = clamp(vSfOcc, 0.0, 1.0);
+          reflectedLight.indirectDiffuse *= sfAo;
+          // Shadow maps can't resolve gaps this fine, so the key is held back here too: a packed coat's
+          // crevices go nearly black under any light, as they do in a path-traced render.
+          reflectedLight.directDiffuse *= mix(1.0, sfAo, 0.9);
+          reflectedLight.directSpecular *= mix(1.0, sfAo, 0.7);
+          #if defined( USE_ENVMAP ) && defined( STANDARD )
+          reflectedLight.indirectSpecular *= computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), sfAo, material.roughness);
+          #endif
+          #if defined( USE_CLEARCOAT )
+          clearcoatSpecularIndirect *= sfAo;
+          #endif
+          #if defined( USE_SHEEN )
+          sheenSpecularIndirect *= sfAo;
+          #endif
+        }
+        #endif`,
+      )
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -237,7 +353,7 @@ export function paintItems(
   const accentOn = str(material, 'accent', 'none') !== 'none';
   const accentShare = num(material, 'accentShare', 0.25);
   const fuzzOn = fuzz.enabled === true;
-  const fuzzCount = Math.ceil(num(fuzz, 'share', 1) * items.filter((i) => i.role !== 'water' && i.role !== 'orbit').length - 1e-6);
+  const fuzzCount = Math.ceil(num(fuzz, 'share', 1) * items.filter((i) => i.role !== 'water' && i.role !== 'orbit' && !i.noFuzz).length - 1e-6);
   let fuzzed = 0;
 
   const usage = new Map<BufferGeometry, number>();
@@ -275,7 +391,7 @@ export function paintItems(
     const onPieces = str(pattern, 'on', 'all');
     const covered = patternOn && hashUnit(seed, it.index) < coverage && (onPieces === 'all' || (onPieces === 'glass') === glassy);
     const accent = accentOn && !plain && !glassy && (it.role === 'hero' || it.finish === 'accent' || hashUnit(seed + 17, it.index) < accentShare);
-    const fuzzHere = fuzzOn && !plain && it.role !== 'hero' && fuzzed < fuzzCount;
+    const fuzzHere = fuzzOn && !plain && it.role !== 'hero' && !it.noFuzz && fuzzed < fuzzCount;
     if (fuzzHere) fuzzed++;
     const nextHex = colors[(idx + 1) % n] ?? '#ffffff';
     const tipFrom = str(fuzz, 'tipFrom', 'light');
@@ -284,8 +400,13 @@ export function paintItems(
     const rimHex = rimFrom === 'custom' ? str(material, 'rimColor', '#ffd27a') : rimFrom === 'next' ? nextHex : mixHex(hex, '#ffffff', 0.6);
 
     let geometry = it.geometry;
+    // A piece that asks for one color in the gradient modes (a reef's body takes its polyps' root color) gets it from that point of the palette.
+    if (gradientMode && it.paintAt !== undefined && !it.sourceColor) {
+      const at = mode === 'shaded' ? it.paintAt : pingpong(it.paintAt * spread + offset);
+      hex = rgbHex(samplePalette(mode === 'shaded' ? [mixHex(hex, '#ffffff', 0.18), hex, mixHex(nextHex, hex, 0.35)] : colors, at));
+    }
     // Glass pieces stay one pale tint: a gradient through glass reads as dirt, not color.
-    const wantsVertexColors = gradientMode && !it.sourceColor && !plain && !glassy;
+    const wantsVertexColors = gradientMode && !it.sourceColor && !plain && !glassy && it.paintAt === undefined;
     if (wantsVertexColors) {
       if ((usage.get(geometry) ?? 0) > 1) {
         geometry = geometry.clone();
@@ -364,7 +485,8 @@ function writeVertexColors(
       // Each object fades from a lifted top to a deeper base, the soft gradient of Fluent 3D illustrations.
       t = Math.min(1, Math.max(0, ((gy1 - pos.getY(i)) / Math.max(1e-4, gy1 - gy0)) * spread + offset * 0.5));
     } else if (mode === 'surface' && uv) {
-      t = uv.getX(i) * spread + offset;
+      const u = uv.getX(i);
+      t = (it.paintRange ? it.paintRange[0] + u * (it.paintRange[1] - it.paintRange[0]) : u) * spread + offset;
     } else {
       // Rotation is ignored here on purpose: gradients follow the world axis the user picked.
       const wx = pos.getX(i) * s + px;
@@ -405,20 +527,23 @@ export function applySurface(
   const cut = bool(pattern, 'cutout') && paint.patterned;
   const side = item.doubleSided || cut || transparent || role === 'clear' ? DoubleSide : FrontSide;
 
-  const edged = !!item.geometry.getAttribute('edge');
-  if (
-    mat.vertexColors !== vertexColors ||
-    mat.flatShading !== flat ||
-    mat.transparent !== transparent ||
-    mat.side !== side ||
-    (mat.defines?.SF_EDGE !== undefined) !== edged
-  ) {
+  // Vertex attributes the shader reads only when a piece has them: Folds' edge weight, a reef's sway and baked occlusion.
+  const wanted: Record<string, boolean> = {
+    SF_EDGE: !!item.geometry.getAttribute('edge'),
+    SF_SWAY: !!item.geometry.getAttribute('sway'),
+    SF_OCC: !!item.geometry.getAttribute('occlusion'),
+  };
+  const definesChange = Object.entries(wanted).some(([k, on]) => (mat.defines?.[k] !== undefined) !== on);
+  if (mat.vertexColors !== vertexColors || mat.flatShading !== flat || mat.transparent !== transparent || mat.side !== side || definesChange) {
     mat.needsUpdate = true;
   }
-  if (edged) mat.defines = { ...mat.defines, SF_EDGE: '' };
-  else if (mat.defines?.SF_EDGE !== undefined) {
-    const { SF_EDGE: _drop, ...rest } = mat.defines;
-    mat.defines = rest;
+  if (definesChange) {
+    const defines = { ...(mat.defines ?? {}) } as Record<string, string>;
+    for (const [k, on] of Object.entries(wanted)) {
+      if (on) defines[k] = '';
+      else delete defines[k];
+    }
+    mat.defines = defines;
   }
   mat.vertexColors = vertexColors;
   mat.flatShading = flat;
@@ -495,6 +620,10 @@ export function applySurface(
   sf.sfRimPower.value = num(base, 'rimPower', 2.5);
   sf.sfEdgeLight.value = num(base, 'edgeLight', 0);
   sf.sfEdgeColor.value.set(str(base, 'edgeColor', '#ffffff'));
+  // Glass is clear, not milky: translucency is for solid pieces.
+  sf.sfScatter.value = transmission > 0.5 || role ? 0 : num(m, 'subsurface', 0);
+  sf.sfScatterCustom.value = str(base, 'scatterFrom', 'deep') === 'custom' ? 1 : 0;
+  sf.sfScatterColor.value.set(str(base, 'scatterColor', '#ff8a6b'));
 }
 
 export function createWaterMaterial(color: string): MeshPhysicalMaterial {

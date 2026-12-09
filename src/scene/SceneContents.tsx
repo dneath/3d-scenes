@@ -209,9 +209,15 @@ export function SceneContents() {
       sf.sfWaveFreq.value = freq;
       sf.sfWaveDir.value.set(Math.cos(angle), 0, Math.sin(angle));
       sf.sfWaveAxis.value.set(0, 0.8, 0.6).normalize();
-      sf.sfWavePhase.value = ((items[i]?.index ?? i) * 0.173) % 1;
+      const it = items[i];
+      // Pieces that share a moveWith key ripple, float and swell as one (a reef's body and its polyps).
+      sf.sfWavePhase.value = ((it?.moveWith ?? it?.index ?? i) * 0.173) % 1;
       sf.sfWobble.value = wobble;
       sf.sfWobbleFreq.value = 2.2 / radius;
+      sf.sfWobbleShared.value = it?.moveWith !== undefined ? 1 : 0;
+      // Wind moves strands in the current: how far the tips travel, and how wide one gust is.
+      sf.sfSway.value = moving && it?.sway ? num(motion, 'wind', 0.4) * it.sway : 0;
+      sf.sfSwayFreq.value = 0.55 / radius;
       sf.sfLogoR.value = ko ? ko.radius : 0;
       if (ko) {
         sf.sfLogoCenter.value.copy(ko.placement.center);
@@ -250,7 +256,7 @@ export function SceneContents() {
     items.forEach((it, i) => {
       const g = itemGroups.current[i];
       if (!g || it.still || it.role === 'water') return;
-      const ph = ((it.index * 0.618) % 1) * TAU;
+      const ph = (((it.moveWith ?? it.index) * 0.618) % 1) * TAU;
       g.position.y = float * radius * 0.022 * Math.sin(TAU * t + ph);
       g.rotation.x = float * 0.05 * Math.sin(TAU * t + ph * 1.7);
       g.rotation.z = float * 0.04 * Math.sin(TAU * t + ph * 2.3 + 1);

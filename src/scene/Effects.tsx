@@ -8,10 +8,15 @@
 // fine pattern detail, the logo's exact-color face, and every edge while depth
 // of field is on. It runs on the graded image, before grain, so the grain
 // stays crisp.
+//
+// Contact shade (ambient occlusion, N8AO) runs first on the drawn scene: it reads
+// depth to find creases, crowded roots and the ground under a form, and darkens
+// them softly. Like depth of field it needs a depth texture, so it also turns
+// multisampling off while it's on, and SMAA carries the edges alone.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { HalfFloatType, Sphere, Vector2, Vector3 } from 'three';
 import { useThree } from '@react-three/fiber';
-import { EffectComposer } from '@react-three/postprocessing';
+import { EffectComposer, N8AO } from '@react-three/postprocessing';
 import {
   BlendFunction,
   BloomEffect,
@@ -33,9 +38,25 @@ import { SanitizePass } from './effects/SanitizePass';
 import { bridge, useSceneInfo } from './bridge';
 import { addSharpZone, focusPlane } from './focus';
 
+/** N8AO's pass, as far as it's used here. */
+type AoPass = { autoDetectTransparency: boolean; configuration: { transparencyAware: boolean; halfRes: boolean } };
+
 export function Effects() {
   const fx = useDoc((d) => d.effects);
   const grade = useDoc((d) => d.grade);
+  const contact = useDoc((d) => num(d.lighting, 'contactShade', 0));
+  const contactReach = useDoc((d) => num(d.lighting, 'contactReach', 0.35));
+  const previewHalfRes = useDoc((d) => str(d.view, 'quality', 'balanced') !== 'crisp');
+  const sceneRadius = useSceneInfo((s) => s.bounds.getBoundingSphere(new Sphere()).radius);
+  const ao = useRef<AoPass | null>(null);
+  const setAo = useCallback((p: AoPass | null) => {
+    ao.current = p;
+    // The scene's transparent pieces (glass, fuzz shells) would each be drawn a second time just for this; skip it.
+    if (p) {
+      p.autoDetectTransparency = false;
+      p.configuration.transparencyAware = false;
+    }
+  }, []);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   // The composer is rebuilt inside its own component (turning depth of field on or off swaps MSAA), without
@@ -157,8 +178,10 @@ export function Effects() {
       exportScale.current = scale;
       grain.set('gnSize', num(fx, 'grainSize', 1.2) * scale);
       dof.bokehScale = num(fx, 'bokeh', 3) * scale;
+      // The preview may shade at half size to stay quick; exports always shade at full size.
+      if (ao.current) ao.current.configuration.halfRes = scale === 1 ? previewHalfRes : false;
     };
-  }, [fx, grain, dof]);
+  }, [fx, grain, dof, previewHalfRes]);
 
   const showBloom = num(fx, 'bloom', 0) > 0.001;
   const showDiffusion = num(fx, 'diffusion', 0) > 0.001;
@@ -166,15 +189,28 @@ export function Effects() {
   const showFringe = num(fx, 'chroma', 0) > 0.001;
   const showVignette = num(fx, 'vignette', 0) > 0.001;
   const showGrain = num(fx, 'grain', 0) > 0.001;
+  const showAo = contact > 0.001;
+  const plainMsaa = !showDof && !showAo;
 
-  // A multisampled buffer can't resolve the depth texture depth of field needs
-  // (the blit fails and the frame freezes), so MSAA steps aside while DOF is on.
+  // A multisampled buffer can't resolve the depth texture depth of field and contact
+  // shade need (the blit fails and the frame freezes), so MSAA steps aside while either is on.
   // That, or a new camera, needs a new composer: it's mounted fresh (the key)
   // rather than rebuilt in place, which could draw one frame with the old,
   // already released one (a black flash).
   return (
-    <EffectComposer key={`${showDof ? 'dof' : 'msaa'}:${camera.uuid}`} ref={setComposer} multisampling={showDof ? 0 : 4} frameBufferType={HalfFloatType}>
+    <EffectComposer key={`${plainMsaa ? 'msaa' : 'depth'}:${camera.uuid}`} ref={setComposer} multisampling={plainMsaa ? 4 : 0} frameBufferType={HalfFloatType}>
       <primitive object={sanitize} />
+      {showAo ? (
+        <N8AO
+          ref={setAo as never}
+          quality="medium"
+          halfRes={previewHalfRes}
+          aoRadius={Math.max(0.05, sceneRadius * (0.03 + contactReach * 0.22))}
+          distanceFalloff={1}
+          intensity={contact * 5}
+          denoiseRadius={10}
+        />
+      ) : null}
       {showDof ? <primitive object={dof} /> : null}
       {showBloom ? <primitive object={bloom} /> : null}
       {showDiffusion ? <primitive object={diffusion} /> : null}

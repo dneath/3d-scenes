@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GENERATORS, GENERATOR_ORDER } from '.';
 import { defaultsOf } from '../state/params';
 import { SAMPLE_SVG } from './sample-svg';
-import type { BufferGeometry } from 'three';
+import { Vector3, type BufferGeometry } from 'three';
 
 const assets = { source: { kind: 'svg' as const, name: 'Sample', text: SAMPLE_SVG, sample: true }, version: 0 };
 
@@ -38,6 +38,110 @@ describe('generators', () => {
       expect(a[0].position).toEqual(b[0].position);
     });
   }
+
+  it('reef builds every body, coat and second coat cleanly', () => {
+    const g = GENERATORS.reef;
+    const base = { ...defaultsOf(g.params), count: 240 };
+    const kinds = ['none', 'finger', 'cup', 'bead', 'disc', 'bulb', 'spike', 'hair'];
+    const zones = ['bands', 'spiral', 'patches', 'ends'];
+    const check = (items: ReturnType<typeof g.build>) => {
+      for (const it of items) {
+        expect(finite(it.geometry)).toBe(true);
+        const idx = it.geometry.getIndex();
+        const n = it.geometry.getAttribute('position').count;
+        let top = 0;
+        if (idx) for (let i = 0; i < idx.count; i++) top = Math.max(top, idx.getX(i));
+        expect(top).toBeLessThan(n);
+      }
+      // Body and growths move as one: they share a motion key.
+      expect(new Set(items.map((it) => it.moveWith)).size).toBe(1);
+    };
+    for (const body of ['tube', 'blob', 'branch'])
+      kinds.forEach((coat, i) => {
+        const v = { ...base, body, coat, zones: zones[i % zones.length], coat2: kinds[(i + 3) % kinds.length], lobes: 3, forks: 3, beads: 0.3 };
+        check(g.build({ ...v, frill: body === 'tube' ? 0.6 : 0 }, { seed: 9, assets }));
+      });
+  }, 60000);
+
+  it('reef growths carry root-to-tip sway and occlusion in range', () => {
+    const g = GENERATORS.reef;
+    const items = g.build({ ...defaultsOf(g.params), count: 300, zones: 'bands', coat2: 'cup' }, { seed: 3, assets });
+    for (const piece of ['Coat', 'Second coat', 'Body']) {
+      const it = items.find((x) => x.name === piece)!;
+      expect(it).toBeTruthy();
+      for (const name of piece === 'Coat' ? ['sway', 'occlusion'] : ['occlusion']) {
+        const a = it.geometry.getAttribute(name);
+        expect(a).toBeTruthy();
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < a.count; i++) {
+          lo = Math.min(lo, a.getX(i));
+          hi = Math.max(hi, a.getX(i));
+        }
+        expect(lo).toBeGreaterThanOrEqual(0);
+        expect(hi).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('reef growths face outward: every triangle winds the way its normals point', () => {
+    const g = GENERATORS.reef;
+    for (const coat of ['finger', 'cup', 'bead', 'disc', 'bulb', 'spike', 'hair']) {
+      const items = g.build({ ...defaultsOf(g.params), coat, count: 200 }, { seed: 4, assets });
+      const geo = items.find((x) => x.name === 'Coat')!.geometry;
+      const p = geo.getAttribute('position');
+      const n = geo.getAttribute('normal');
+      const ix = geo.getIndex()!;
+      const a = new Vector3();
+      const b = new Vector3();
+      const c = new Vector3();
+      const vn = new Vector3();
+      const tmp = new Vector3();
+      let wrong = 0;
+      for (let t = 0; t < ix.count; t += 3) {
+        const [i0, i1, i2] = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+        a.fromBufferAttribute(p, i0);
+        b.fromBufferAttribute(p, i1).sub(a);
+        c.fromBufferAttribute(p, i2).sub(a);
+        const face = b.cross(c);
+        if (face.lengthSq() < 1e-14) continue;
+        vn.fromBufferAttribute(n, i0).add(tmp.fromBufferAttribute(n, i1)).add(tmp.fromBufferAttribute(n, i2));
+        if (face.dot(vn) < 0) wrong++;
+      }
+      expect(wrong).toBe(0);
+    }
+  });
+
+  it('reef bodies are closed and face outward', () => {
+    const g = GENERATORS.reef;
+    for (const body of ['tube', 'blob', 'branch']) {
+      const items = g.build({ ...defaultsOf(g.params), body, coat: 'none', lobes: 3, count: 200 }, { seed: 6, assets });
+      const geo = items[0].geometry;
+      const p = geo.getAttribute('position');
+      const ix = geo.getIndex()!;
+      const a = new Vector3();
+      const b = new Vector3();
+      const c = new Vector3();
+      // A closed mesh wound outward encloses a positive volume.
+      let volume = 0;
+      for (let t = 0; t < ix.count; t += 3) {
+        a.fromBufferAttribute(p, ix.getX(t));
+        b.fromBufferAttribute(p, ix.getX(t + 1));
+        c.fromBufferAttribute(p, ix.getX(t + 2));
+        volume += a.dot(b.cross(c)) / 6;
+      }
+      expect(volume).toBeGreaterThan(0);
+    }
+  });
+
+  it('reef growths pack the body: the second coat takes about its share', () => {
+    const g = GENERATORS.reef;
+    const items = g.build({ ...defaultsOf(g.params), count: 1500, zones: 'patches', coat2: 'finger', size2: 1, share: 0.4 }, { seed: 5, assets });
+    const verts = (name: string) => items.find((x) => x.name === name)!.geometry.getAttribute('position').count;
+    const share = verts('Second coat') / (verts('Coat') + verts('Second coat'));
+    expect(share).toBeGreaterThan(0.3);
+    expect(share).toBeLessThan(0.5);
+  });
 
   it('different seeds give different folds', () => {
     const g = GENERATORS.folds;

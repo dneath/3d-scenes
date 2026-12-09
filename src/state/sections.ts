@@ -49,16 +49,17 @@ export const COLOR: ParamDef[] = [
 ];
 
 export const FINISHES: Record<string, Record<string, number | boolean>> = {
-  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  satin: { roughness: 0.38, metalness: 0, clearcoat: 0.2, transmission: 0, iridescence: 0, sheen: 0.8, sheenRoughness: 0.35, emissive: 0, opacity: 1, anisotropy: 0 },
-  silk: { roughness: 0.3, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0.7, sheenRoughness: 0.3, emissive: 0, opacity: 1, anisotropy: 0.85 },
-  gloss: { roughness: 0.12, metalness: 0, clearcoat: 1, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  glass: { roughness: 0.06, metalness: 0, clearcoat: 1, transmission: 1, thickness: 1.2, ior: 1.5, dispersion: 0.25, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  frosted: { roughness: 0.42, metalness: 0, clearcoat: 0.3, transmission: 1, thickness: 2, ior: 1.45, dispersion: 0.1, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  metal: { roughness: 0.22, metalness: 1, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  pearl: { roughness: 0.25, metalness: 0.1, clearcoat: 1, transmission: 0, iridescence: 1, filmThickness: 520, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0 },
-  velvet: { roughness: 1, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 1, sheenRoughness: 0.75, emissive: 0, opacity: 1, anisotropy: 0 },
-  neon: { roughness: 0.4, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 2.2, opacity: 1, anisotropy: 0 },
+  matte: { roughness: 0.85, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  satin: { roughness: 0.38, metalness: 0, clearcoat: 0.2, transmission: 0, iridescence: 0, sheen: 0.8, sheenRoughness: 0.35, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  silk: { roughness: 0.3, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0.7, sheenRoughness: 0.3, emissive: 0, opacity: 1, anisotropy: 0.85, subsurface: 0 },
+  gloss: { roughness: 0.12, metalness: 0, clearcoat: 1, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  glass: { roughness: 0.06, metalness: 0, clearcoat: 1, transmission: 1, thickness: 1.2, ior: 1.5, dispersion: 0.25, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  frosted: { roughness: 0.42, metalness: 0, clearcoat: 0.3, transmission: 1, thickness: 2, ior: 1.45, dispersion: 0.1, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  metal: { roughness: 0.22, metalness: 1, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  pearl: { roughness: 0.25, metalness: 0.1, clearcoat: 1, transmission: 0, iridescence: 1, filmThickness: 520, sheen: 0, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  wax: { roughness: 0.48, metalness: 0, clearcoat: 0.25, transmission: 0, iridescence: 0, sheen: 0.25, sheenRoughness: 0.5, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0.7 },
+  velvet: { roughness: 1, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 1, sheenRoughness: 0.75, emissive: 0, opacity: 1, anisotropy: 0, subsurface: 0 },
+  neon: { roughness: 0.4, metalness: 0, clearcoat: 0, transmission: 0, iridescence: 0, sheen: 0, emissive: 2.2, opacity: 1, anisotropy: 0, subsurface: 0 },
 };
 
 const transmissive = (v: Record<string, unknown>) => Number(v.transmission) > 0;
@@ -88,6 +89,22 @@ export const MATERIAL: ParamDef[] = [
   }),
   range('sheen', 'Sheen', 0, 1, 0.8, { step: 0.01, hint: 'Soft fabric-like glow at grazing angles.' }),
   range('sheenRoughness', 'Sheen spread', 0, 1, 0.35, { step: 0.01, when: (v) => Number(v.sheen) > 0 }),
+  range('subsurface', 'Translucency', 0, 1, 0, {
+    step: 0.01,
+    rand: false,
+    hint: 'Light sinks into the surface and glows back out, like wax, soap, jade or coral. Thin parts glow most when lit from behind. Glass ignores it.',
+  }),
+  select(
+    'scatterFrom',
+    'Glow color',
+    [
+      ['deep', 'Deeper own color'],
+      ['custom', 'Custom'],
+    ],
+    'deep',
+    { when: (v) => Number(v.subsurface) > 0, hint: 'The color light takes on inside. Deeper own color is richer and, on pale surfaces, warmer.' },
+  ),
+  color('scatterColor', 'Glow tint', '#ff8a6b', { when: (v) => Number(v.subsurface) > 0 && v.scatterFrom === 'custom' }),
   range('anisotropy', 'Anisotropy', 0, 1, 0, { step: 0.01, rand: false, hint: 'Stretches highlights along the surface like brushed metal or woven silk.' }),
   range('emissive', 'Self glow', 0, 4, 0, { step: 0.01, rand: false }),
   range('rimGlow', 'Edge glow', 0, 4, 0, { step: 0.01, rand: [0, 0.6], hint: 'Lights silhouettes and folding edges from within, like embers or backlit fabric.' }),
@@ -203,6 +220,7 @@ export const ENV_PRESETS: [string, string][] = [
   ['neon', 'Neon gels'],
   ['overcast', 'Overcast'],
   ['dusk', 'Dusk'],
+  ['seamless', 'Seamless'],
 ];
 
 export const LIGHTING: ParamDef[] = [
@@ -216,6 +234,12 @@ export const LIGHTING: ParamDef[] = [
   color('keyColor', 'Key color', '#fff4e6'),
   toggle('shadows', 'Shadows', true, { rand: false }),
   range('shadowSoftness', 'Shadow soft', 0, 1, 0.5, { step: 0.01, when: (v) => v.shadows === true }),
+  range('contactShade', 'Contact shade', 0, 1, 0, {
+    step: 0.01,
+    rand: false,
+    hint: 'Soft shade in creases, between crowded strands and where forms touch. Smooths edges after drawing instead of during, so the finest strands can shimmer a little while moving.',
+  }),
+  range('contactReach', 'Shade reach', 0, 1, 0.35, { step: 0.01, rand: false, when: (v) => Number(v.contactShade) > 0, hint: 'How far from a crease the shade spreads.' }),
   range('rimIntensity', 'Rim', 0, 8, 1.5, { step: 0.01, rand: [0, 4] }),
   color('rimColor', 'Rim color', '#cfe3ff'),
   range('fillIntensity', 'Fill', 0, 2, 0.35, { step: 0.01, rand: [0.1, 0.8] }),
@@ -514,11 +538,19 @@ export const MOTION: ParamDef[] = [
   range('duration', 'Loop length', 4, 30, 12, { step: 0.5, unit: 's', digits: 1, rand: false, when: (v) => v.enabled === true }),
   range('ripple', 'Ripple', 0, 1, 0.2, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'A slow wave traveling through ribbons, cloth and blobs.' }),
   range('rippleSize', 'Ripple size', 0.2, 3, 1, { step: 0.01, rand: false, when: (v) => v.enabled === true && Number(v.ripple) > 0, hint: 'Wavelength, relative to the composition.' }),
-  range('rippleAngle', 'Ripple direction', -180, 180, 0, { step: 1, unit: '°', digits: 0, bipolar: true, rand: false, when: (v) => v.enabled === true && Number(v.ripple) > 0 }),
+  range('rippleAngle', 'Ripple direction', -180, 180, 0, {
+    step: 1,
+    unit: '°',
+    digits: 0,
+    bipolar: true,
+    rand: false,
+    when: (v) => v.enabled === true && (Number(v.ripple) > 0 || Number(v.wind) > 0),
+    hint: 'Also the way wind pushes Reef polyps and frills.',
+  }),
   range('wobble', 'Wobble', 0, 1, 0, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Surfaces swell and settle along their own normals, like a breathing membrane. Best on Fluid forms.' }),
   range('float', 'Float', 0, 1, 0.2, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Each object bobs and tilts a little on its own rhythm.' }),
   range('drift', 'Drift', 0, 1, 0.15, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'The whole composition sways a few degrees.' }),
-  range('wind', 'Wind', 0, 1, 0.4, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Moves fuzz, grass and particles.' }),
+  range('wind', 'Wind', 0, 1, 0.4, { step: 0.01, rand: false, when: (v) => v.enabled === true, hint: 'Moves fuzz, grass, particles, and Reef polyps and frills, which lean and sway in the ripple direction.' }),
   range('patternFlow', 'Pattern flow', 0, 4, 0, { step: 1, digits: 0, rand: false, when: (v) => v.enabled === true, hint: 'Pattern cells that slide past per loop.' }),
 ];
 

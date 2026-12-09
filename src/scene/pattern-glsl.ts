@@ -55,11 +55,17 @@ uniform vec3 sfWaveAxis;
 uniform float sfWavePhase;
 uniform float sfWobble;
 uniform float sfWobbleFreq;
+uniform float sfWobbleShared;
+uniform float sfSway;
+uniform float sfSwayFreq;
+#ifdef SF_SWAY
+attribute float sway;
+#endif
 uniform vec3 sfLogoCenter;
 uniform vec3 sfLogoAxis;
 uniform float sfLogoR;
 vec3 sfMotion(vec3 p, inout vec3 n) {
-  if (sfWave <= 0.0 && sfWobble <= 0.0) return vec3(0.0);
+  if (sfWave <= 0.0 && sfWobble <= 0.0 && sfSway <= 0.0) return vec3(0.0);
   const float TAU = 6.28318530718;
   // Near a logo the movement settles, so nothing ripples into its clear space:
   // full motion beyond about two logo radii from its view axis, none on it.
@@ -84,9 +90,28 @@ vec3 sfMotion(vec3 p, inout vec3 n) {
     float w = wobbleAmp * (0.62 * sin(a3) + 0.38 * sin(a4));
     vec3 gw = wobbleAmp * TAU * (0.62 * cos(a3) * f3 * k3 + 0.38 * cos(a4) * f4 * k4);
     vec3 nw = normalize(n);
-    disp += nw * w;
-    n = normalize(nw - (gw - nw * dot(gw, nw)));
+    if (sfWobbleShared > 0.5) {
+      // Pieces that move as one (a reef's body and its polyps) swell along one shared axis, so roots stay planted.
+      disp += sfWaveAxis * w;
+      n = normalize(nw - gw * dot(sfWaveAxis, nw));
+    } else {
+      disp += nw * w;
+      n = normalize(nw - (gw - nw * dot(gw, nw)));
+    }
   }
+#ifdef SF_SWAY
+  float swayAmp = sfSway * calm;
+  if (swayAmp > 0.0) {
+    // The current: strands lean downstream and sway, roots still, tips free. A wave travels
+    // through them, so neighbours follow one another instead of moving in lockstep.
+    vec3 kc = sfWaveDir;
+    vec3 side = normalize(vec3(-kc.z, 0.0, kc.x));
+    float h = sway * sway;
+    float b1 = TAU * (dot(p, kc) * sfSwayFreq - sfTime + sfWavePhase);
+    float b2 = TAU * (dot(p, side) * sfSwayFreq * 1.7 + 2.0 * sfTime + sfWavePhase * 1.3);
+    disp += swayAmp * h * (kc * (0.35 + 0.65 * sin(b1)) + side * (0.3 * sin(b2)));
+  }
+#endif
   if (waveAmp <= 0.0) return disp;
   vec3 k1 = sfWaveDir;
   vec3 k2 = normalize(vec3(-sfWaveDir.z, 0.45, sfWaveDir.x));

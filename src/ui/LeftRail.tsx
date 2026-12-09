@@ -158,7 +158,8 @@ function Generators() {
                 type="button"
                 role="radio"
                 aria-checked={generator === id}
-                className={cn(choiceClass, 'items-start py-2')}
+                // An odd one out at the end spans both columns rather than leaving a hole.
+                className={cn(choiceClass, 'items-start py-2', i === GENERATOR_ORDER.length - 1 && GENERATOR_ORDER.length % 2 === 1 && 'col-span-2')}
                 onClick={() => setGenerator(id)}
                 title={i < 10 ? `${g.name} (${(i + 1) % 10})` : g.name}
               >

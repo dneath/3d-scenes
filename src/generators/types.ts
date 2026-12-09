@@ -49,6 +49,28 @@ export type GenItem = {
   finish?: GlassRole | 'accent';
   /** Pieces with the same group move together when a logo needs room (a casing and its contents). */
   group?: number;
+  /**
+   * Pieces that grow from one another (a reef's body and its polyps) float and ripple as one: they share
+   * this key instead of their index for the phase of every movement, so nothing detaches.
+   */
+  moveWith?: number;
+  /**
+   * In the gradient color modes (Along surface, Across space, Shaded), paint this piece one color, taken
+   * from this point of the palette (0 first, 1 last), instead of running the gradient across it.
+   */
+  paintAt?: number;
+  /**
+   * In Along surface, run this piece's gradient over only this stretch of the palette (0 first, 1 last), from
+   * its U = 0 to U = 1, so the parts of one form keep their own colors (a reef's coat and its second coat).
+   */
+  paintRange?: [number, number];
+  /**
+   * Strands that bend in the current (a reef's polyps and frills): how far their tips travel, in world
+   * units, at full Wind. Needs a `sway` vertex attribute, 0 at the root and 1 at the tip.
+   */
+  sway?: number;
+  /** Too dense to grow Fuzz on (hundreds of merged polyps): the shells would cost millions of vertices. */
+  noFuzz?: boolean;
   name?: string;
 };
 
@@ -67,4 +89,4 @@ export type GeneratorDef = {
   build: (v: Values, ctx: GenContext) => GenItem[];
 };
 
-export type GeneratorId = 'folds' | 'silk' | 'fluid' | 'stilllife' | 'stage' | 'strata' | 'horizon' | 'terraces' | 'sweeps' | 'imported';
+export type GeneratorId = 'folds' | 'silk' | 'fluid' | 'stilllife' | 'stage' | 'strata' | 'horizon' | 'terraces' | 'sweeps' | 'reef' | 'imported';

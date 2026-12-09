@@ -87,6 +87,16 @@ export const GeneratorGlyph = ({ id, ...p }: P & { id: string }) => {
           <path d="M2.5 12.5c0-5 4-8 7-7s3.5 4 1 5.5-5-1.5-2.5-5S14 2.5 14 2.5" />
         </svg>
       );
+    case 'reef':
+      return (
+        <svg {...base(p)}>
+          <path d="M2 13.5c2.5-.4 3.6-3.4 6-4s4.2-2.6 5.4-5.6" />
+          <path d="M4.6 11.6 3.3 9.6M7.4 9.6 6.9 7.3M10.2 8.3l.6-2.2M12.3 6.2l1.8-.9" opacity=".75" />
+          <circle cx="3" cy="8.9" r=".8" />
+          <circle cx="6.8" cy="6.5" r=".8" />
+          <circle cx="11" cy="5.3" r=".8" />
+        </svg>
+      );
     default:
       return (
         <svg {...base(p)}>

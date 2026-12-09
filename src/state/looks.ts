@@ -32,6 +32,14 @@ export const PALETTES: Palette[] = [
   { name: 'Agent', colors: ['#0a1430', '#10204a', '#2f7bff', '#5fd8ff', '#8ff0ff'] },
   { name: 'Cipher', colors: ['#2f4bff', '#4b3dff', '#7a3cff', '#a646ff', '#d65cff'] },
   { name: 'Alert', colors: ['#15171c', '#181b21', '#1c1f26', '#1f232b', '#17191f', '#1a1d24', '#13151a', '#ffa83d'] },
+  // Root to tip: a reef's body takes the first color, its polyps run through the rest.
+  // Reef palettes run body, coat root, coat tip, second coat root, second coat tip.
+  { name: 'Bone', colors: ['#e3dacd', '#efe7db', '#fcf8f1', '#6f4fb8', '#c6b2ef'] },
+  { name: 'Bubble tip', colors: ['#d6cde0', '#ece7f1', '#d3eaa8', '#1d3aae', '#4466e0'] },
+  { name: 'Coral tree', colors: ['#e2e4dc', '#ee9670', '#ffc6a2', '#2a2630', '#5a4e66'] },
+  { name: 'Urchin', colors: ['#24504c', '#4f9488', '#f3ecd6', '#d0582c', '#f0995a'] },
+  { name: 'Tide band', colors: ['#4a2e1d', '#df7a2c', '#f7b45c', '#3f7049', '#8dbb73'] },
+  { name: 'Lilac fern', colors: ['#7fa88a', '#b9d79a', '#eaf4bd', '#a68ad6', '#e4d8f8'] },
 ];
 
 export type Look = { id: string; name: string; doc: DeepPartialDoc };
@@ -498,6 +506,134 @@ export const LOOKS: Look[] = [
       atmosphere: { particles: 'dust', particleCount: 90, particleSize: 0.7, particleSpread: 1.6, particleColor: '#ffd9a0' },
       effects: { tone: 'neutral', bloom: 0.6, bloomThreshold: 0.7, bloomRadius: 0.55, diffusion: 0.04, dof: true, focusAt: 0, sharpDepth: 0.25, bokeh: 5, grain: 0.12, vignette: 0.4 },
       camera: { position: [-4.6, 1.4, 9.2], target: [0.6, 0.1, 0] },
+    },
+  },
+  {
+    id: 'bone-cups',
+    name: 'Bone Cups',
+    doc: {
+      // Two lumpy balls of cup coral, every inch packed with open white tubes whose throats fall into shade,
+      // a crown of violet bristles on top, each with a bead on its end. Close and low, so the near cups fill the frame and the far ones blur.
+      generator: 'reef',
+      seed: 4817,
+      shape: { reef: { body: 'blob', lobes: 2, stretch: 1.1, girth: 1, lumps: 0.3, coat: 'cup', count: 2400, packing: 1, reach: 0.55, tip: 0.3, curl: 0.15, comb: 0.1, splay: 0.15, vary: 0.3, zones: 'ends', coat2: 'hair', share: 0.25, size2: 0.75, reach2: 0.3, beads: 0.1, crevices: 0.85 } },
+      colors: pal('Bone'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.5, clearcoat: 0.2, sheen: 0.25, sheenRoughness: 0.5, subsurface: 0.6, scatterFrom: 'deep' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.1, drift: 0.06, wobble: 0, wind: 0.4, duration: 12 },
+      lighting: { env: 'seamless', envIntensity: 1.2, keyIntensity: 2.4, keyAzimuth: -40, keyElevation: 55, shadows: true, shadowSoftness: 0.75, contactShade: 0.5, contactReach: 0.25, rimIntensity: 1.2, rimColor: '#fff4ea', fillIntensity: 0.6, fillColor: '#eef0ff' },
+      background: { type: 'solid', color: '#c9cbcc' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#cfd1d2', stageRoughness: 0.95, fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.25, bloom: 0.05, diffusion: 0.05, dof: true, focusAt: 0, sharpDepth: 0.3, bokeh: 3, grain: 0.04, vignette: 0.12 },
+      camera: { position: [-1.2, 2.6, 6.2], target: [-0.4, 0.4, 0] },
+    },
+  },
+  {
+    id: 'bubble-tip',
+    name: 'Bubble Tip',
+    doc: {
+      // An anemone seen from a finger's length away: fat lilac-white tentacles with swollen pale-lime tips,
+      // a few cobalt cups showing between them. Only the nearest crown is sharp.
+      generator: 'reef',
+      seed: 230,
+      shape: { reef: { body: 'blob', lobes: 1, stretch: 1.2, girth: 1.2, lumps: 0.35, coat: 'finger', count: 1400, packing: 0.95, reach: 0.65, taper: 0.1, tip: 0.5, mottle: 0.8, curl: 0.35, comb: 0.2, splay: 0.3, vary: 0.4, zones: 'patches', coat2: 'cup', share: 0.12, size2: 1.4, reach2: 0.3, rhythm: 6, beads: 0, crevices: 0.9 } },
+      colors: pal('Bubble tip'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.45, clearcoat: 0.3, sheen: 0.3, sheenRoughness: 0.45, subsurface: 0.8, scatterFrom: 'custom', scatterColor: '#b7a2e4' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.08, drift: 0.05, wobble: 0, wind: 0.8, duration: 12 },
+      lighting: { env: 'seamless', envIntensity: 1.2, keyIntensity: 2.2, keyAzimuth: -35, keyElevation: 60, shadows: true, shadowSoftness: 0.7, contactShade: 0.5, contactReach: 0.3, rimIntensity: 1.6, rimColor: '#f4f0ff', fillIntensity: 0.5, fillColor: '#eef0ff' },
+      background: { type: 'solid', color: '#cdd0d2' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#d2d4d6', stageRoughness: 0.95, fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.3, bloom: 0.06, diffusion: 0.06, dof: true, focusAt: 0, sharpDepth: 0.1, bokeh: 4, grain: 0.04, vignette: 0.1 },
+      camera: { position: [2.2, 4.2, 6], target: [0.6, 1.6, 0] },
+    },
+  },
+  {
+    id: 'coral-tree',
+    name: 'Coral Tree',
+    doc: {
+      // A coral tree on gray paper: a pale trunk forking five times, warming to peach in the twigs, every
+      // twig ending in a few dark aubergine knobs on short stalks. Its shadow falls soft on the sweep behind.
+      generator: 'reef',
+      seed: 77,
+      shape: { reef: { body: 'branch', height: 8, forks: 5, fan: 0.55, knobs: 0.35, girth: 1.5, coat: 'none', count: 1600, packing: 0.9, tip: 0.5, curl: 0.25, comb: 0, splay: 0.35, vary: 0.35, zones: 'ends', coat2: 'bulb', share: 0.2, size2: 0.6, reach2: 0.3, beads: 0, crevices: 0.85 } },
+      colors: pal('Coral tree'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.48, clearcoat: 0.2, sheen: 0.25, sheenRoughness: 0.5, subsurface: 0.7, scatterFrom: 'deep' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.1, drift: 0.08, wobble: 0, wind: 0.6, duration: 14 },
+      lighting: { env: 'seamless', envIntensity: 1.2, keyIntensity: 2.3, keyAzimuth: -40, keyElevation: 55, shadows: true, shadowSoftness: 0.75, contactShade: 0.5, contactReach: 0.25, rimIntensity: 1.2, rimColor: '#fff4ea', fillIntensity: 0.55, fillColor: '#eef0ff' },
+      background: { type: 'solid', color: '#c9cbcc' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#cfd1d2', stageRoughness: 0.95, fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.2, bloom: 0.05, diffusion: 0.05, dof: true, focusAt: 0, sharpDepth: 0.45, bokeh: 2, grain: 0.04, vignette: 0.12 },
+      camera: { position: [0.5, 3.6, 21], target: [0, 1.6, 0] },
+    },
+  },
+  {
+    id: 'urchin-row',
+    name: 'Urchin Row',
+    doc: {
+      // Four urchins grown together in a row, packed with blunt spines that run deep teal at the root to
+      // cream at the tip. On charcoal, with a soft top light picking out every rounded end.
+      generator: 'reef',
+      seed: 1203,
+      shape: { reef: { body: 'blob', lobes: 4, stretch: 1, girth: 0.85, lumps: 0.15, coat: 'finger', count: 3200, packing: 0.9, reach: 0.7, taper: 0.45, tip: 0.15, curl: 0.15, comb: 0.05, splay: 0.15, vary: 0.35, zones: 'none', beads: 0, crevices: 0.9 } },
+      colors: pal('Urchin'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.45, clearcoat: 0.25, sheen: 0.3, sheenRoughness: 0.45, subsurface: 0.7, scatterFrom: 'deep' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0, float: 0.1, drift: 0.08, wobble: 0.05, wind: 0.6, duration: 12 },
+      lighting: { env: 'softbox', envIntensity: 0.8, keyIntensity: 2.4, keyAzimuth: -20, keyElevation: 65, shadows: true, shadowSoftness: 0.65, contactShade: 0.5, contactReach: 0.3, rimIntensity: 2.2, rimColor: '#e8fff6', fillIntensity: 0.25, fillColor: '#2f3a40' },
+      background: { type: 'gradient', gradType: 'radial', centerY: 0.55 },
+      stops: [{ color: '#2b3034', pos: 0 }, { color: '#131517', pos: 1 }],
+      atmosphere: { stage: 'none', fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.15, bloom: 0.08, diffusion: 0.05, dof: true, focusAt: 0, sharpDepth: 0.35, bokeh: 3, grain: 0.05, vignette: 0.3 },
+      camera: { position: [1.5, 3, 9], target: [0.3, 0.4, 0] },
+    },
+  },
+  {
+    id: 'tide-band',
+    name: 'Tide Band',
+    doc: {
+      // A snaking limb ringed in bands of open cups, burnt orange and moss green, packed so tight the
+      // body only shows as dark gaps. Pale paper light.
+      generator: 'reef',
+      seed: 562,
+      shape: { reef: { body: 'tube', length: 10, bends: 1, girth: 1.1, lumps: 0.2, coat: 'cup', count: 2600, packing: 1, reach: 0.45, tip: 0.25, curl: 0.1, comb: 0.1, splay: 0.15, vary: 0.3, zones: 'bands', coat2: 'cup', share: 0.4, size2: 0.85, reach2: 0.4, rhythm: 5, beads: 0, crevices: 0.85, frill: 0 } },
+      colors: pal('Tide band'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.5, clearcoat: 0.15, sheen: 0.25, sheenRoughness: 0.5, subsurface: 0.6, scatterFrom: 'deep' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0.06, rippleAngle: 15, float: 0.1, drift: 0.06, wobble: 0, wind: 0.3, duration: 12 },
+      lighting: { env: 'seamless', envIntensity: 1.2, keyIntensity: 2.3, keyAzimuth: -40, keyElevation: 55, shadows: true, shadowSoftness: 0.75, contactShade: 0.5, contactReach: 0.25, rimIntensity: 1.2, rimColor: '#fff4ea', fillIntensity: 0.55, fillColor: '#eef0ff' },
+      background: { type: 'solid', color: '#c6c8c9' },
+      atmosphere: { stage: 'cyclorama', stageColor: '#cbcdce', stageRoughness: 0.95, fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.2, bloom: 0.05, diffusion: 0.05, dof: true, focusAt: 0, sharpDepth: 0.35, bokeh: 2.5, grain: 0.04, vignette: 0.12 },
+      camera: { position: [1, 3.2, 9.5], target: [0, 0, 0] },
+    },
+  },
+  {
+    id: 'lilac-fern',
+    name: 'Lilac Fern',
+    doc: {
+      // A limb crusted with pale lime beads, wound with a spiral of lilac stalks, each holding up a ball. On
+      // near-black, so the waxy beads glow where the light comes through.
+      generator: 'reef',
+      seed: 92,
+      shape: { reef: { body: 'tube', length: 9, bends: 1.4, girth: 0.9, lumps: 0.2, coat: 'bead', count: 2800, packing: 1.1, tip: 0.3, curl: 0.3, comb: 0.3, splay: 0.25, vary: 0.4, zones: 'spiral', coat2: 'bulb', share: 0.35, size2: 1.1, reach2: 0.45, rhythm: 3, beads: 0.6, crevices: 0.85, frill: 0 } },
+      colors: pal('Lilac fern'),
+      color: { mode: 'surface', spread: 1, offset: 0, jitter: 0 },
+      material: { finish: 'wax', roughness: 0.42, clearcoat: 0.3, sheen: 0.3, sheenRoughness: 0.45, subsurface: 0.85, scatterFrom: 'deep' },
+      pattern: { type: 'none' },
+      motion: { ripple: 0.1, rippleAngle: -30, float: 0.12, drift: 0.1, wobble: 0, wind: 0.7, duration: 14 },
+      lighting: { env: 'strips', envIntensity: 0.6, keyIntensity: 2, keyAzimuth: 30, keyElevation: 50, shadows: true, shadowSoftness: 0.6, contactShade: 0.5, contactReach: 0.3, rimIntensity: 3, rimColor: '#efe6ff', fillIntensity: 0.2, fillColor: '#2c3340' },
+      background: { type: 'gradient', gradType: 'radial', centerY: 0.5 },
+      stops: [{ color: '#262b2e', pos: 0 }, { color: '#0f1112', pos: 1 }],
+      atmosphere: { stage: 'none', fog: false, particles: 'none' },
+      effects: { tone: 'neutral', exposure: 0.15, bloom: 0.1, bloomThreshold: 0.8, diffusion: 0.05, dof: true, focusAt: 0, sharpDepth: 0.35, bokeh: 3, grain: 0.06, vignette: 0.3 },
+      camera: { position: [-2, 2.4, 8.5], target: [0, 0, 0] },
     },
   },
 ];

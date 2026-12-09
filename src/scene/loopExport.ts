@@ -40,8 +40,11 @@ const smooth = (a: number, b: number, x: number) => {
 };
 const _rel = new Vector3();
 
-/** CPU twin of MOTION_VERTEX_GLSL's sfMotion: the displacement at loop phase t (`world` places p for the logo calm). */
-function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, out: Vector3, world: Matrix4) {
+/**
+ * CPU twin of MOTION_VERTEX_GLSL's sfMotion: the displacement at loop phase t (`world` places p for the logo calm,
+ * `sway` is the vertex's root-to-tip value for strands that move in the current).
+ */
+function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, out: Vector3, world: Matrix4, sway = 0) {
   out.set(0, 0, 0);
   const ph = sf.sfWavePhase.value;
   let calm = 1;
@@ -63,7 +66,22 @@ function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, ou
     const a3 = TAU * (((p.x * k3x + p.y * k3y + p.z * k3z) / l3) * f3 - t + ph);
     const a4 = TAU * (((p.x * k4x + p.y * k4y + p.z * k4z) / l4) * f4 + 2 * t + ph * 2.3);
     const w = wob * (0.62 * Math.sin(a3) + 0.38 * Math.sin(a4));
-    out.addScaledVector(n, w);
+    out.addScaledVector(sf.sfWobbleShared.value > 0.5 ? sf.sfWaveAxis.value : n, w);
+  }
+  const swayAmp = sf.sfSway.value * calm;
+  if (swayAmp > 0 && sway > 0) {
+    const kc = sf.sfWaveDir.value;
+    const sl = Math.hypot(kc.z, kc.x) || 1;
+    const sx = -kc.z / sl, sz = kc.x / sl;
+    const h = sway * sway;
+    const f = sf.sfSwayFreq.value;
+    const b1 = TAU * (p.dot(kc) * f - t + ph);
+    const b2 = TAU * ((p.x * sx + p.z * sz) * f * 1.7 + 2 * t + ph * 1.3);
+    const lean = swayAmp * h * (0.35 + 0.65 * Math.sin(b1));
+    const drift = swayAmp * h * 0.3 * Math.sin(b2);
+    out.x += kc.x * lean + sx * drift;
+    out.y += kc.y * lean;
+    out.z += kc.z * lean + sz * drift;
   }
   const wave = sf.sfWave.value * calm;
   if (wave > 0) {
@@ -81,7 +99,9 @@ function displacement(p: Vector3, n: Vector3, t: number, sf: PatternUniforms, ou
 function surfaceMotion(mesh: Mesh): PatternUniforms | null {
   const m = mesh.material as SurfaceMaterial;
   const sf = m?.userData?.surface ? m.userData.sf : null;
-  return sf && (sf.sfWave.value > 0 || sf.sfWobble.value > 0) ? sf : null;
+  if (!sf) return null;
+  const swaying = sf.sfSway.value > 0 && !!mesh.geometry.getAttribute('sway');
+  return sf.sfWave.value > 0 || sf.sfWobble.value > 0 || swaying ? sf : null;
 }
 
 /** Bytes the shape keys would take at `keys` keys per loop. */
@@ -160,6 +180,7 @@ export function bakeLoop(meshes: MeshLink[], groups: GroupLink[], opts: { durati
     if (!sf) continue;
     const pos = link.live.geometry.getAttribute('position') as BufferAttribute;
     const nor = link.live.geometry.getAttribute('normal') as BufferAttribute | undefined;
+    const swayAttr = link.live.geometry.getAttribute('sway') as BufferAttribute | undefined;
     const cost = pos.count * keys * 12;
     if (spent + cost > opts.budgetBytes) {
       skipped++;
@@ -180,7 +201,7 @@ export function bakeLoop(meshes: MeshLink[], groups: GroupLink[], opts: { durati
         pv.fromBufferAttribute(pos, i);
         if (nor) nv.fromBufferAttribute(nor, i).normalize();
         else nv.set(0, 0, 0);
-        displacement(pv, nv, k / keys, sf, dv, link.live.matrixWorld);
+        displacement(pv, nv, k / keys, sf, dv, link.live.matrixWorld, swayAttr ? swayAttr.getX(i) : 0);
         arr[i * 3] = dv.x;
         arr[i * 3 + 1] = dv.y;
         arr[i * 3 + 2] = dv.z;

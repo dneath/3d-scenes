@@ -98,7 +98,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   p += (grShadowTint - dot(grShadowTint, vec3(0.2126, 0.7152, 0.0722))) * ws * 0.9;
   p += (grHighlightTint - dot(grHighlightTint, vec3(0.2126, 0.7152, 0.0722))) * wh * 0.9;
   p = p * (1.0 - grFade * 0.22) + grFade * 0.1;
-  p = clamp(p, 0.0, 1.0);
+  // Half a step of fine noise before the frame is cut to 8 bits, so soft gradients (a gray sweep, a
+  // glow fading out) come out smooth instead of in bands. Fixed per pixel, so stills and loops don't crawl.
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  p = clamp(p + (n - 0.5) / 255.0, 0.0, 1.0);
   outputColor = vec4(pow(p, vec3(2.2)), inputColor.a);
 }
 `;
