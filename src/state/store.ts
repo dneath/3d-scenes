@@ -8,6 +8,8 @@ import { LOOKS } from './looks';
 import type { ParamValue } from './params';
 import { FINISHES, FUZZ_STYLES } from './sections';
 import { shuffleDoc, type LockKey } from './shuffle';
+import { cameraValue, hasKeys, setKey, trackFor, type Timeline } from './timeline';
+import { usePlayhead } from './playhead';
 
 // The key keeps the app's first name so the last session survives the rename.
 const STORAGE_KEY = 'seedform.doc.v1';
@@ -35,6 +37,8 @@ type Actions = {
   edit: (fn: (doc: Doc) => Doc, opts?: { history?: boolean }) => void;
   setParam: (section: SectionKey, key: string, value: ParamValue) => void;
   setShapeParam: (key: string, value: ParamValue) => void;
+  /** Changes the timeline (keys, length, frame rate) as one undoable step. */
+  editTimeline: (fn: (timeline: Timeline, doc: Doc) => Timeline, opts?: { history?: boolean }) => void;
   resetSection: (section: SectionKey | 'shape') => void;
   setGenerator: (id: GeneratorId) => void;
   setSeed: (seed: number) => void;
@@ -120,14 +124,29 @@ export const useStore = create<State & Actions>((set, get) => ({
 
   setParam: (section, key, value) =>
     get().edit((d) => {
-      if (d[section][key] === value) return d;
+      // Once a setting has keys, changing it while the timeline is open sets a key at the playhead, as in a video editor.
+      const track = typeof value === 'number' ? trackFor(section, key) : null;
+      const ph = usePlayhead.getState();
+      const keyed = track && ph.open && hasKeys(d.timeline, track.id);
+      if (d[section][key] === value && !keyed) return d;
       let values = { ...d[section], [key]: value };
       if (section === 'material' && key === 'finish' && typeof value === 'string' && FINISHES[value])
         values = { ...values, ...FINISHES[value] };
       if (section === 'fuzz' && key === 'style' && typeof value === 'string' && FUZZ_STYLES[value])
         values = { ...values, ...FUZZ_STYLES[value] };
-      return { ...d, [section]: values };
+      const next = { ...d, [section]: values };
+      if (keyed) return { ...next, timeline: setKey(d.timeline, track.id, ph.time, [value as number]) };
+      // The lens is part of the camera's key.
+      if (section === 'view' && key === 'fov' && typeof value === 'number' && ph.open && !d.camera.height && hasKeys(d.timeline, 'camera'))
+        return { ...next, timeline: setKey(d.timeline, 'camera', ph.time, cameraValue(d.camera, value)) };
+      return next;
     }),
+
+  editTimeline: (fn, opts) =>
+    get().edit((d) => {
+      const timeline = fn(d.timeline, d);
+      return timeline === d.timeline ? d : { ...d, timeline };
+    }, opts),
 
   setShapeParam: (key, value) =>
     get().edit((d) => {

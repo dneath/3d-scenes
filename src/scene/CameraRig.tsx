@@ -16,8 +16,15 @@ import { bridge, isPerspective, useInteractPreview, useSceneInfo, type CameraVie
 import { fitOrtho, ISO_DIRECTION, poseCamera } from './cameraPose';
 import { parkSwing } from './interaction';
 import { SwingCamera } from './SwingCamera';
+import { registerTimeline } from './timelineDrive';
+import { usePlayhead } from '../state/playhead';
+import { cameraPoseOf, cameraValue, hasKeys, sampleTrack, setKey, timecode } from '../state/timeline';
+import { toast } from '../ui/toast';
 
 export { ISO_DIRECTION };
+
+/** The first camera key set by moving the camera says what happened, once per session. */
+let keyedHint = false;
 
 export function CameraRig() {
   const view = useStore((s) => s.doc.view);
@@ -47,6 +54,9 @@ function Rig() {
   const request = useStore((s) => s.cameraRequest);
   const setCamera = useStore((s) => s.setCamera);
   const previewing = useInteractPreview((s) => s.on);
+  const timelineOpen = usePlayhead((s) => s.open);
+  // True while the timeline itself moves the camera, so the controls' change events aren't taken for your orbit.
+  const applying = useRef(false);
 
   useLayoutEffect(() => {
     if (isPerspective(camera)) {
@@ -67,8 +77,50 @@ function Rig() {
     phase.current = 'idle';
     if (!c) return;
     setCamera(pose(c.target));
+    keyCamera(pose(c.target));
     useSceneInfo.getState().setLivePose(null);
   };
+
+  // Once the camera has keys, moving it with the timeline open sets a key at the playhead, as in a video editor.
+  const keyCamera = (p: CameraPose) => {
+    const ph = usePlayhead.getState();
+    const { doc, editTimeline } = useStore.getState();
+    if (!ph.open || ph.playing || ph.scrubbing || !hasKeys(doc.timeline, 'camera')) return;
+    const value = cameraValue(p, isPerspective(camera) ? camera.fov : num(doc.view, 'fov', 32));
+    const shown = sampleTrack(doc.timeline, 'camera', ph.time);
+    if (shown && shown.every((x, i) => Math.abs(x - value[i]) < 1e-4)) return;
+    editTimeline((tl) => setKey(tl, 'camera', ph.time, value));
+    if (!keyedHint) {
+      keyedHint = true;
+      toast(`Camera keyed at ${timecode(ph.time, doc.timeline.fps)}. Once a track has keys, changing it sets a key at the playhead. ⌘Z undoes it.`);
+    }
+  };
+
+  // The timeline's camera track: put the camera where the keys say for the playhead's time.
+  useEffect(
+    () =>
+      registerTimeline((tl, t) => {
+        const v = tl ? sampleTrack(tl, 'camera', t) : null;
+        if (!v) return;
+        const { pose: p, fov } = cameraPoseOf(v);
+        if (isPerspective(camera) && Math.abs(camera.fov - fov) > 1e-6) {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+        const target = poseCamera(camera, p, useSceneInfo.getState().bounds.getBoundingSphere(new Sphere()).radius);
+        const c = controls.current;
+        applying.current = true;
+        if (c) {
+          c.target.copy(target);
+          c.update();
+        } else {
+          camera.lookAt(target);
+        }
+        applying.current = false;
+        invalidate();
+      }),
+    [camera, invalidate],
+  );
 
   // Apply the document's pose when a Look, undo point or saved frame asks for it, or the camera type changes.
   useLayoutEffect(() => {
@@ -100,6 +152,7 @@ function Rig() {
         c.update();
       }
       setCamera(pose(sphere.center));
+      keyCamera(pose(sphere.center));
       invalidate();
     };
     bridge.frame = () => {
@@ -133,7 +186,7 @@ function Rig() {
         maxDistance={120}
         minZoom={2}
         maxZoom={2000}
-        autoRotate={bool(view, 'turntable') && !previewing}
+        autoRotate={bool(view, 'turntable') && !previewing && !timelineOpen}
         autoRotateSpeed={num(view, 'turntableSpeed', 0.8) * 2}
         onStart={() => {
           phase.current = 'drag';
@@ -141,7 +194,7 @@ function Rig() {
         }}
         onChange={() => {
           const c = controls.current;
-          if (!c) return;
+          if (!c || applying.current) return;
           if (phase.current === 'glide') {
             clearTimeout(settle.current);
             settle.current = setTimeout(rest, 150);

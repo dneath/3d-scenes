@@ -1,0 +1,430 @@
+/* The timeline drawer under the stage. Same console as the rest: black drape,
+   paper-white labels, and ember only on what is live (the playhead, the
+   selected keys, a key under the playhead, the pressed switches). */
+
+/* The bottom bar's switch, set in the caption's mono type. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -3px 0;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 16%, transparent);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.toggle svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.toggle:hover {
+  color: var(--ink);
+  border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+}
+
+.toggle[aria-pressed='true'] {
+  color: var(--ember);
+  border-color: color-mix(in oklab, var(--ember) 60%, transparent);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.toggleCount {
+  color: var(--ink-3);
+}
+
+.panel {
+  container: timeline / inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: 300px;
+  min-height: 0;
+  min-width: 0;
+  margin: 0 12px 12px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: var(--radius-m);
+  background: oklch(0.15 0 0);
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  min-width: 0;
+}
+
+.toolbar [aria-pressed='true'] {
+  color: var(--ember);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.length {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px;
+  color: var(--ink-2);
+  font-size: var(--stage-text-xs);
+}
+
+.length svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.length input {
+  width: 46px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  border-radius: var(--radius-s);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-size: var(--stage-text-xs);
+  text-align: right;
+}
+
+.length input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.menuHint {
+  max-width: 30ch;
+  color: color-mix(in oklab, var(--foreground) 64%, transparent);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.easeGlyph {
+  flex: none;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.heads {
+  min-width: 0;
+  border-right: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.rulerHead {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.readout {
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-size: var(--stage-text-xs);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.readout b {
+  color: var(--ember);
+  font-weight: 500;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 5%, transparent);
+  min-width: 0;
+}
+
+.headIcon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ink-3);
+}
+
+.head[data-keyed] .headIcon {
+  color: var(--ink-2);
+}
+
+.headName {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--stage-text-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headValue {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.navGap {
+  width: 24px;
+}
+
+.keyToggle[aria-pressed='true'] {
+  color: var(--ember);
+}
+
+.fit {
+  padding: 0 8px;
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lanes {
+  position: relative;
+  min-width: 0;
+  touch-action: none;
+}
+
+.ruler {
+  position: relative;
+  height: 26px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  cursor: ew-resize;
+  outline: none;
+}
+
+.ruler:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.tick,
+.tickMajor {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--ink-3);
+  opacity: 0.45;
+}
+
+.tickMajor {
+  height: 9px;
+  opacity: 0.85;
+}
+
+.tickLabel,
+.tickLabelEnd {
+  position: absolute;
+  bottom: 9px;
+  left: 4px;
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The last label reads leftward from its tick, so it stays inside the lane. */
+.tickLabelEnd {
+  left: auto;
+  right: 4px;
+}
+
+.lane {
+  position: relative;
+  height: 30px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+/* The move between two keys; dotted where it holds, then jumps. */
+.segment {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: color-mix(in oklab, var(--foreground) 26%, transparent);
+}
+
+.segment[data-ease='hold'] {
+  background: repeating-linear-gradient(to right, color-mix(in oklab, var(--foreground) 30%, transparent) 0 3px, transparent 3px 7px);
+}
+
+/* Each key has a 24 px target around its diamond. */
+.key {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.key[data-dragging] {
+  z-index: 2;
+  cursor: grabbing;
+}
+
+.diamond {
+  width: 10px;
+  height: 10px;
+  border: 1px solid oklch(0.15 0 0);
+  border-radius: 1.5px;
+  background: var(--ink-2);
+  transform: rotate(45deg);
+}
+
+.key:hover .diamond {
+  background: var(--ink);
+}
+
+.key[aria-pressed='true'] .diamond {
+  background: var(--ember);
+}
+
+.key[data-current] .diamond {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ember) 55%, transparent);
+}
+
+.key:focus-visible {
+  border-radius: var(--radius-s);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.dragTime {
+  position: absolute;
+  bottom: 23px;
+  left: 50%;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--drape);
+  color: var(--ember);
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--ember);
+  pointer-events: none;
+}
+
+.playheadCap {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 11px;
+  height: 8px;
+  background: var(--ember);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* The motion loop: hatched, with a mark where each loop starts over. */
+.motionBand {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--foreground) 9%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.loopMark {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 1px;
+  background: color-mix(in oklab, var(--foreground) 38%, transparent);
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-top: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent);
+  color: var(--ink-2);
+  font-size: var(--stage-text-s);
+}
+
+.startNote {
+  color: var(--ink-3);
+  font-size: var(--stage-text-xs);
+}
+
+/* A narrow stage keeps the toolbar on one row: the button words step aside
+   (still read out by screen readers) and the track names give up room. */
+@container timeline (max-width: 780px) {
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container timeline (max-width: 640px) {
+  .body {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  .headValue {
+    display: none;
+  }
+}

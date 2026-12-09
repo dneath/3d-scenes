@@ -12,11 +12,14 @@
 //   src          scene.json to load (default "scene.json"). Or put the JSON in a
 //                <script type="application/json"> inside the element.
 //   poster       Image shown until the first frame is ready
-//   paused       Present to hold the loop on its first frame
+//   paused       Present to hold the loop (and the timeline) on its first frame
 //   interactive  "off" ignores the pointer, tilt, drags and scrolling
 //   follow       window | element: overrides what the pointer is measured against
 //   parallax     0–1, from older snippets: overrides the pointer turn (1 is 10°
 //                side to side and 6° up and down; 0 turns pointer follow off)
+//
+// A scene with timeline keys plays its timeline on repeat (or once, when the
+// timeline's Loop is off), with the motion loop in step, as its video does.
 //
 // How the scene answers visitors (pointer, phone tilt, drag, scroll) comes from
 // the scene's Interaction settings; see src/scene/interaction.ts. Respects
@@ -34,6 +37,8 @@ import { useAssets } from '../state/assets';
 import { bool, num, str, type Values } from '../state/params';
 import { bridge } from '../scene/bridge';
 import { applyMotion, holdMotion } from '../scene/motion';
+import { releaseTimeline, showTimeline } from '../scene/timelineDrive';
+import { keyCount } from '../state/timeline';
 import { Capture } from '../scene/Capture';
 import { RenderBudget, TRANSMISSION_SCALE } from '../scene/RenderBudget';
 import { CANVAS_GL, onCanvasCreated, QUALITY_DPR, SceneStack } from '../scene/SceneStack';
@@ -45,7 +50,7 @@ import { readSceneFile, type SceneFile } from './sceneFile';
  * What the element tells the scene: whether the loop holds on its first frame, and what its attributes
  * and the visitor's motion preference change about the scene's Interaction settings.
  */
-const usePlayer = create<{ still: boolean; overrides: Values }>(() => ({ still: false, overrides: {} }));
+const usePlayer = create<{ still: boolean; overrides: Values; ended: boolean }>(() => ({ still: false, overrides: {}, ended: false }));
 /** The scene's own frame: the editor's canvas width in pixels when exported, and the frame shape. */
 const frame = { width: 0, aspect: '' };
 
@@ -59,8 +64,9 @@ function Player({ host }: { host: FormscapeScene }) {
   const moving = useStore((s) => bool(s.doc.motion, 'enabled'));
   const grainAnimated = useStore((s) => bool(s.doc.effects, 'grainAnimate') && Number(s.doc.effects.grain) > 0);
   const still = usePlayer((s) => s.still);
+  const playing = useStore((s) => keyCount(s.doc.timeline) > 0) && !usePlayer((s) => s.ended);
   const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[str(view, 'quality', 'balanced')] ?? 1.5);
-  const live = !still && (moving || bool(view, 'turntable') || grainAnimated);
+  const live = !still && (moving || playing || bool(view, 'turntable') || grainAnimated);
   return (
     <Canvas
       dpr={dpr}
@@ -74,6 +80,7 @@ function Player({ host }: { host: FormscapeScene }) {
     >
       <RenderBudget baseDpr={dpr} transmission={TRANSMISSION_SCALE[str(view, 'quality', 'balanced')] ?? 0.75} watching={live} />
       <Capture />
+      <TimelinePlayer />
       <EmbedCamera />
       <SceneStack />
       <PixelScale />
@@ -119,6 +126,45 @@ function Follow() {
     // Held still, every frame is the loop's first, including pieces that joined since (a rebuilt scene, a logo).
     if (usePlayer.getState().still) applyMotion(0);
   }, -1);
+  return null;
+}
+
+/**
+ * Plays the scene's timeline: camera, model, logo and lights, with the motion loop in step. Held still, it shows
+ * the first frame. Runs before the camera, so the swing rides on the frame's camera.
+ */
+function TimelinePlayer() {
+  const tl = useStore((s) => s.doc.timeline);
+  const still = usePlayer((s) => s.still);
+  const keyed = keyCount(tl) > 0;
+  const time = useRef(0);
+  const invalidate = useThree((s) => s.invalidate);
+
+  useEffect(() => {
+    if (!keyed) return;
+    if (still) time.current = 0;
+    usePlayer.setState({ ended: !tl.loop && time.current >= tl.duration });
+    showTimeline(useStore.getState().doc, time.current);
+    invalidate();
+  }, [keyed, still, tl, invalidate]);
+  useEffect(() => () => releaseTimeline(), []);
+  useEffect(() => {
+    if (!keyed) releaseTimeline();
+  }, [keyed]);
+
+  useFrame((_, delta) => {
+    if (!keyed || still || usePlayer.getState().ended) return;
+    let t = time.current + Math.min(0.1, delta);
+    if (t >= tl.duration) {
+      if (tl.loop) t %= tl.duration;
+      else {
+        t = tl.duration;
+        usePlayer.setState({ ended: true });
+      }
+    }
+    time.current = t;
+    showTimeline(useStore.getState().doc, t);
+  }, -2);
   return null;
 }
 

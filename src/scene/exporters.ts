@@ -10,6 +10,7 @@ import {
   DoubleSide,
   Group,
   Matrix4,
+  Vector3,
   Mesh,
   MeshPhysicalMaterial,
   NoBlending,
@@ -30,7 +31,9 @@ import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { USDZExporter } from 'three/examples/jsm/exporters/USDZExporter.js';
 import { bridge, isPerspective } from './bridge';
 import type { SurfaceMaterial } from './materials';
-import { bakeLoop, type GroupLink, type MeshLink } from './loopExport';
+import { bakeMotion, type GroupLink, type MeshLink } from './loopExport';
+import { useStore } from '../state/store';
+import { keyCount } from '../state/timeline';
 import { PATTERN_FN_GLSL, PATTERN_UNIFORMS_GLSL } from './pattern-glsl';
 
 // ── Pattern bake ────────────────────────────────────────────────────
@@ -178,7 +181,12 @@ export type ExportOptions = {
   bakeSize: number;
   /** Bake the motion loop as keyframes and shape keys (glTF and GLB only). */
   loop?: { duration: number; shapeKeys: number } | null;
+  /** Bake the timeline, start to end, as its own clip (glTF and GLB only). */
+  timeline?: boolean;
 };
+
+const ORIGIN = new Vector3();
+const UP = new Vector3(0, 1, 0);
 
 /** Shape keys beyond this many bytes are dropped (or thinned) so files stay openable. */
 const SHAPE_KEY_BUDGET = 80 * 1024 * 1024;
@@ -317,6 +325,8 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
     cam.position.copy(camera.position);
     cam.quaternion.copy(camera.quaternion);
     root.add(cam);
+    // The camera is keyed when the timeline moves it.
+    groups.push({ live: camera, out: cam });
   }
 
   if (opts.lights) {
@@ -330,6 +340,8 @@ export function buildExportScene(opts: ExportOptions): { scene: Scene; dispose: 
       light.target.position.set(0, 0, -1);
       light.add(light.target);
       root.add(light);
+      // Keyed when the timeline walks the key light around; it always aims at the middle.
+      groups.push({ live: l, out: light, matrix: () => new Matrix4().lookAt(l.position, ORIGIN, UP).setPosition(l.position) });
     });
   }
 
@@ -347,11 +359,18 @@ export async function exportGLTF(opts: ExportOptions, binary: boolean): Promise<
     built = buildExportScene(opts);
     let animations: AnimationClip[] = [];
     const notes: string[] = [];
-    if (opts.loop) {
-      const baked = bakeLoop(built.meshes, built.groups, { duration: opts.loop.duration, samples: Math.max(24, Math.round(opts.loop.duration * 5)), shapeKeys: opts.loop.shapeKeys, budgetBytes: SHAPE_KEY_BUDGET });
+    const doc = useStore.getState().doc;
+    const timeline = opts.timeline && keyCount(doc.timeline) > 0 ? doc : null;
+    if (opts.loop || timeline) {
+      const baked = bakeMotion(built.meshes, built.groups, {
+        loop: opts.loop ? { duration: opts.loop.duration, samples: Math.max(24, Math.round(opts.loop.duration * 5)) } : null,
+        timeline,
+        shapeKeys: opts.loop?.shapeKeys ?? 12,
+        budgetBytes: SHAPE_KEY_BUDGET,
+      });
       clones = baked.clones;
       notes.push(...baked.notes);
-      if (baked.clip) animations = [baked.clip];
+      animations = baked.clips;
     }
     const data = await new GLTFExporter().parseAsync(built.scene, { binary, maxTextureSize: 4096, animations });
     return { data: data as ArrayBuffer | object, notes };
@@ -373,7 +392,7 @@ export async function exportModel(format: ModelFormat, opts: ExportOptions): Pro
   const unpark = bridge.park();
   let built: ReturnType<typeof buildExportScene>;
   try {
-    built = buildExportScene({ ...opts, loop: null });
+    built = buildExportScene({ ...opts, loop: null, timeline: false });
   } finally {
     unpark();
   }

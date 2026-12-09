@@ -13,6 +13,8 @@ import { applySurface, createSurfaceMaterial, paintItems, type SurfaceMaterial }
 import { applyFuzz, createFuzzMaterial, type FuzzMaterial } from './fuzz';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import { loopPhase, motionHeld, registerMotion } from './motion';
+import { drive, registerTimeline } from './timelineDrive';
+import { sampleTrack, type Timeline, type TrackId } from '../state/timeline';
 import { logoDepth, parseLogo } from '../logo/ingest';
 import { SAMPLE_LOGO } from '../logo/sample';
 import { placeLogo } from '../logo/place';
@@ -270,6 +272,22 @@ export function SceneContents() {
   useEffect(() => registerMotion((t) => update.current(t)), []);
   useFrame((state) => {
     if (moving && !motionHeld()) update.current(loopPhase(state.clock.elapsedTime, num(motion, 'duration', 12)));
+  });
+
+  // Timeline: keyed Turn, Tilt, Roll, Scale and Lift move the whole composition; settings without keys keep the document's value.
+  const pose = useRef<(tl: Timeline | null, t: number) => void>(() => {});
+  pose.current = (tl, t) => {
+    const g = group.current;
+    if (!g) return;
+    const at = (track: TrackId, key: string, fallback: number) => (tl ? sampleTrack(tl, track, t)?.[0] : undefined) ?? num(composition, key, fallback);
+    g.rotation.set(at('tilt', 'rotX', 0) * DEG, at('turn', 'rotY', 0) * DEG, at('roll', 'rotZ', 0) * DEG);
+    g.scale.setScalar(at('scale', 'scale', 1));
+    g.position.set(0, at('lift', 'lift', 0), 0);
+  };
+  useEffect(() => registerTimeline((tl, t) => pose.current(tl, t)), []);
+  // A re-render puts the document's transform back on the group; while the timeline drives, it takes it again.
+  useLayoutEffect(() => {
+    if (drive.active) pose.current(drive.timeline, drive.time);
   });
 
   useLayoutEffect(() => {

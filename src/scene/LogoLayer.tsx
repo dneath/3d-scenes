@@ -51,6 +51,8 @@ import {
 import { bridge, useLogoEdit, useSceneInfo } from './bridge';
 import { LOGO_FACE_LAYER } from './effects/BrandFaceEffect';
 import { loopPhase, motionHeld, registerMotion } from './motion';
+import { registerTimeline } from './timelineDrive';
+import { sampleTrack } from '../state/timeline';
 import { interactionSettings, swing } from './interaction';
 
 /** How far the glow reaches past the outline, in logo units. */
@@ -214,8 +216,14 @@ export function LogoLayer() {
     bridge.placeLogo = () => {
       if (bridge.camera) place.current(bridge.camera, lastTarget.current);
     };
+    // A keyed camera moves without a frame in between when a video renders: the logo follows it there and then.
+    const untimed = registerTimeline((tl, t) => {
+      const v = tl ? sampleTrack(tl, 'camera', t) : null;
+      if (v && bridge.camera) place.current(bridge.camera, new Vector3(v[3], v[4], v[5]));
+    });
     return () => {
       unregister();
+      untimed();
       bridge.placeLogo = () => {};
     };
   }, []);

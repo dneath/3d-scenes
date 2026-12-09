@@ -18,6 +18,7 @@ import { PACK_FRAMES } from '../scene/packFrames';
 import { useInteractPreview } from '../scene/bridge';
 import { describeInteraction } from '../scene/interaction';
 import { bool, num } from '../state/params';
+import { keyCount } from '../state/timeline';
 
 const SIZES: [string, string][] = [
   ['1920', 'HD · 1920'],
@@ -28,7 +29,7 @@ const SIZES: [string, string][] = [
 ];
 
 const FORMATS: { value: ModelFormat; label: string; note: string }[] = [
-  { value: 'glb', label: 'GLB · recommended', note: 'Best for Blender, Cinema 4D 2023+, Maya (glTF plug-in) and web. Keeps materials, baked patterns, colors, camera, lights and the motion loop.' },
+  { value: 'glb', label: 'GLB · recommended', note: 'Best for Blender, Cinema 4D 2023+, Maya (glTF plug-in) and web. Keeps materials, baked patterns, colors, camera, lights, the motion loop and the timeline.' },
   { value: 'gltf', label: 'glTF · JSON', note: 'Same as GLB but as editable JSON with embedded buffers.' },
   { value: 'usdz', label: 'USDZ · Universal Scene', note: 'For Maya, Cinema 4D and Apple tools that read USD. Keeps PBR materials and textures; no animation.' },
   { value: 'obj', label: 'OBJ · geometry', note: 'Geometry and vertex colors only. Opens anywhere; materials need rebuilding.' },
@@ -87,9 +88,14 @@ export function ExportPanel() {
   };
   const openLook = useRef<HTMLInputElement>(null);
   const [loopSize, setLoopSize] = useState('1920');
-  const [loopFps, setLoopFps] = useState('30');
+  const [pickedFps, setLoopFps] = useState<string | null>(null);
   const [loopProgress, setLoopProgress] = useState<string | null>(null);
-  const loopDuration = num(doc.motion, 'duration', 12);
+  // A video is either one motion loop or the timeline; with both on hand, the timeline is the default.
+  const hasTimeline = keyCount(doc.timeline) > 0;
+  const [pickedSource, setVideoSource] = useState<'timeline' | 'loop' | null>(null);
+  const videoSource = moving && (pickedSource === 'loop' || !hasTimeline) ? 'loop' : hasTimeline ? 'timeline' : null;
+  const loopFps = pickedFps ?? String(videoSource === 'timeline' ? doc.timeline.fps : 30);
+  const loopDuration = videoSource === 'timeline' ? doc.timeline.duration : num(doc.motion, 'duration', 12);
   const [lw, lh] = imageSize(String(doc.view.aspect), Number(loopSize)).map((x) => Math.round(x / 2) * 2);
   const [w, h] = imageSize(String(doc.view.aspect), Number(size));
   const formatNote = FORMATS.find((f) => f.value === format)?.note;
@@ -126,9 +132,22 @@ export function ExportPanel() {
         </Row>
       </Section>
 
-      <Section title="Loop">
-        {bool(doc.motion, 'enabled') ? (
+      <Section title="Video">
+        {videoSource ? (
           <>
+            {moving && hasTimeline ? (
+              <Row>
+                <SegmentedControl
+                  name="Source"
+                  value={videoSource}
+                  options={[
+                    { value: 'timeline', label: 'Timeline' },
+                    { value: 'loop', label: 'Motion loop' },
+                  ]}
+                  onValueChange={(v) => setVideoSource(v as 'timeline' | 'loop')}
+                />
+              </Row>
+            ) : null}
             <Row>
               <SegmentedControl
                 name="Video size"
@@ -155,7 +174,8 @@ export function ExportPanel() {
               />
             </Row>
             <Note>
-              {lw} × {lh} px · {loopDuration.toFixed(1)} s · {Math.round(loopDuration * Number(loopFps))} frames, rendered one by one so the loop is exact.
+              {lw} × {lh} px · {loopDuration.toFixed(1)} s · {Math.round(loopDuration * Number(loopFps))} frames,{' '}
+              {videoSource === 'timeline' ? 'rendered one by one from the timeline.' : 'rendered one by one so the loop is exact.'}
               {loopProgress ? ` Frame ${loopProgress}.` : ''}
             </Note>
             <Row>
@@ -170,27 +190,27 @@ export function ExportPanel() {
                     toast(`Rendering ${Math.round(loopDuration * Number(loopFps))} frames…`);
                     await new Promise((r) => setTimeout(r, 30));
                     // The encoder loads on first use, so it never weighs on start-up.
-                    const { renderLoopVideo } = await import('../scene/loopVideo');
-                    const { blob, ext } = await renderLoopVideo({
-                      width: lw,
-                      height: lh,
-                      fps: Number(loopFps),
-                      duration: loopDuration,
-                      onProgress: (done, total) => setLoopProgress(`${done} / ${total}`),
-                    });
+                    const { renderLoopVideo, renderTimelineVideo } = await import('../scene/loopVideo');
+                    const onProgress = (done: number, total: number) => setLoopProgress(`${done} / ${total}`);
+                    const fps = Number(loopFps);
+                    const { blob, ext } =
+                      videoSource === 'timeline'
+                        ? await renderTimelineVideo({ width: lw, height: lh, fps, onProgress })
+                        : await renderLoopVideo({ width: lw, height: lh, fps, duration: loopDuration, onProgress });
                     setLoopProgress(null);
-                    const r = await saveFile(`${slug(doc)}-loop-${lw}x${lh}.${ext}`, blob);
-                    if (r === 'saved') toast(`Saved ${ext.toUpperCase()} loop · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
+                    const kind = videoSource === 'timeline' ? 'timeline' : 'loop';
+                    const r = await saveFile(`${slug(doc)}-${kind}-${lw}x${lh}.${ext}`, blob);
+                    if (r === 'saved') toast(`Saved ${ext.toUpperCase()} ${kind} · ${(blob.size / 1024 / 1024).toFixed(1)} MB`);
                   }).finally(() => setLoopProgress(null))
                 }
               >
-                <FilmStripIcon /> Save loop video
+                <FilmStripIcon /> {videoSource === 'timeline' ? 'Save timeline video' : 'Save loop video'}
               </Button>
             </Row>
             {canEncodeVideoHere() ? null : <Note>This browser can’t encode video. Chrome, Edge and Safari 17+ can.</Note>}
           </>
         ) : (
-          <Note>Turn on Motion in the Lens tab to save a looping video.</Note>
+          <Note>Add keys in the timeline (K), or turn on Motion in the Lens tab, to save a video.</Note>
         )}
       </Section>
 
@@ -222,12 +242,21 @@ export function ExportPanel() {
         {rich ? <Toggle label="Lights" checked={withLights} onChange={setWithLights} hint="Adds the key and rim lights as real lights, so the file is lit like the app. Turn off to relight from scratch." /> : null}
         <Toggle label="Stage" checked={withStage} onChange={setWithStage} />
         <Toggle label="Particles" checked={withParticles} onChange={setWithParticles} hint="Droplets and confetti. Dust, embers and fuzz are preview-only." />
-        {gltfLike && moving ? (
+        {gltfLike && (moving || hasTimeline) ? (
           <Toggle
             label="Animation"
             checked={animate}
             onChange={setAnimate}
-            hint={`Bakes one ${num(doc.motion, 'duration', 12).toFixed(1)} s motion loop into the file: moving objects and the logo's hover as keyframes, ripple and wobble as shape keys. The last key repeats the first, so it loops without a seam.`}
+            hint={[
+              hasTimeline
+                ? `Bakes the ${doc.timeline.duration.toFixed(1)} s timeline as its own clip: the camera, model, logo and lights as keyframes.`
+                : null,
+              moving
+                ? `${hasTimeline ? 'Adds' : 'Bakes'} one ${num(doc.motion, 'duration', 12).toFixed(1)} s motion loop: moving objects and the logo's hover as keyframes, ripple and wobble as shape keys. The last key repeats the first, so it loops without a seam.`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
           />
         ) : null}
         {gltfLike && animate && surfaceMotion ? (
@@ -284,6 +313,7 @@ export function ExportPanel() {
                   bake,
                   bakeSize: Number(bakeSize),
                   loop: gltfLike ? loopFor(animate) : null,
+                  timeline: gltfLike && animate && hasTimeline,
                 };
                 if (format === 'glb' && kit) {
                   const { blenderKit } = await import('../scene/handoff');

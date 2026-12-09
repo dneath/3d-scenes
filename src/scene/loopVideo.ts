@@ -7,14 +7,46 @@ import { Vector2 } from 'three';
 import { bridge, hideHelpers, isPerspective } from './bridge';
 import { applyMotion, holdMotion } from './motion';
 import { canEncodeVideoHere } from '../lib/capabilities';
+import { useStore } from '../state/store';
+import { usePlayhead } from '../state/playhead';
+import { releaseTimeline, showTimeline } from './timelineDrive';
 
-export async function renderLoopVideo(opts: {
+type VideoOptions = {
   width: number;
   height: number;
   fps: number;
   duration: number;
   onProgress?: (done: number, total: number) => void;
-}): Promise<{ blob: Blob; ext: string }> {
+};
+
+export function renderLoopVideo(opts: VideoOptions): Promise<{ blob: Blob; ext: string }> {
+  return renderVideo(opts, (i, frames) => applyMotion(i / frames), () => applyMotion(0));
+}
+
+/**
+ * Renders the timeline from start to end, at its own frame rate unless another is given: camera, model, lights and
+ * the motion loop all follow the timeline clock. The scene goes back to the playhead afterwards.
+ */
+export function renderTimelineVideo(opts: Omit<VideoOptions, 'duration' | 'fps'> & { fps?: number }): Promise<{ blob: Blob; ext: string }> {
+  const doc = useStore.getState().doc;
+  const { duration } = doc.timeline;
+  const fps = opts.fps ?? doc.timeline.fps;
+  usePlayhead.getState().setPlaying(false);
+  return renderVideo(
+    { ...opts, fps, duration },
+    (i) => {
+      showTimeline(doc, i / fps);
+      bridge.scene?.updateMatrixWorld(true);
+    },
+    () => {
+      const ph = usePlayhead.getState();
+      if (ph.open) showTimeline(useStore.getState().doc, ph.time);
+      else releaseTimeline();
+    },
+  );
+}
+
+async function renderVideo(opts: VideoOptions, step: (frame: number, frames: number) => void, restore: () => void): Promise<{ blob: Blob; ext: string }> {
   const { gl, composer, camera, scene } = bridge;
   if (!gl || !composer || !camera || !scene) throw new Error('The renderer is still starting. Try again in a moment.');
   if (!canEncodeVideoHere()) throw new Error('This browser can’t encode video. Try Chrome, Edge or Safari 17+.');
@@ -51,7 +83,7 @@ export async function renderLoopVideo(opts: {
     output.addVideoTrack(source, { frameRate: opts.fps });
     await output.start();
     for (let i = 0; i < frames; i++) {
-      applyMotion(i / frames);
+      step(i, frames);
       composer.render(1 / opts.fps);
       // The canvas is read in the same task it was drawn in, while its drawing buffer is still valid.
       await source.add(i / opts.fps, 1 / opts.fps);
@@ -66,6 +98,7 @@ export async function renderLoopVideo(opts: {
     if (output.state === 'started') await output.cancel().catch(() => {});
     throw err;
   } finally {
+    restore();
     showHelpers();
     holdMotion(false);
     bridge.pauseLoop(false);

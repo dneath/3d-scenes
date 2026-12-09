@@ -9,7 +9,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Logo placement follow-ups.** Snap the gizmo to thirds and the title-safe edge, a scale handle tied to Size, and an option to pin the logo to the world (so orbiting reveals it from the side) as well as to the frame.
 - **Interaction follow-ups.** Forms that answer the pointer where it passes (a local ripple or lean), a tap that sends a pulse through the scene, scroll that scrubs the motion loop or dollies the camera as well as turning it, and an option to limit how far an In the scene logo may turn away from the viewer on large drags.
 - **Reef follow-ups.** Open bowls and trumpets as a body (the reel's flared cups with a fringed rim), a tentacle fringe along the frill's edge, ribbons, separate finishes per coat (glossy beads on a waxy body), webbing between coral forks, and a seed wall export like the reel's ending. Faster builds at high counts: write growths straight into typed arrays instead of growing number arrays. Notes: [docs/research/reef-reel-study.md](docs/research/reef-reel-study.md).
-- **Editing by hand.** Click to focus, drag the highlight, single-control locks, a seed wall, then piece selection with overrides, a loop scrubber and camera moves. Ordered plan: [docs/research/scene-editing-ideas.md](docs/research/scene-editing-ideas.md).
+- **Editing by hand.** Click to focus, drag the highlight, single-control locks, a seed wall, then piece selection with overrides. The timeline (K) covers the loop scrubber and camera moves. Ordered plan: [docs/research/scene-editing-ideas.md](docs/research/scene-editing-ideas.md).
 - **Wallpaper pack follow-ups.** Pick which looks go in (not just one or all), add per-device presets (exact phone and monitor sizes), and reframe per aspect so wide frames don't crop the composition's base.
 
 ## Make it feel more like Spline
@@ -44,6 +44,7 @@ Ideas parked for after first-pass feedback, grouped by what they unlock. Nothing
 - **Path-traced final render** (three-gpu-pathtracer) for print-quality stills with real caustics and soft GI.
 - **Wallpaper pack export**: desktop, ultrawide, tablet and phone in one click, each with its own framing.
 - **Animation, next steps**: render loops offline frame by frame at export resolution (WebCodecs + MP4), seed-to-seed morphs, and moving shadows that follow the ripple.
+- **Timeline follow-ups.** Key colors, exposure and the backdrop; a speed curve you can draw per key; markers and a work area; keys on the logo; a scroll-scrubbed timeline in the web embed; and animating the lens in GLB files through KHR_animation_pointer.
 - **FBX export** (assimp WASM), Draco/Meshopt compression, unit-scale and Y/Z-up options, merge-by-material.
 - **Blender add-on** that rebuilds Formscape materials (including procedural patterns) as node trees instead of baked textures.
 - **LUT (.cube) import**, a curves editor, and halation tint for diffusion.

@@ -20,6 +20,9 @@ import { RenderBudget, TRANSMISSION_SCALE } from './RenderBudget';
 import { bridge, useInteractPreview, useLogoEdit, type CameraView } from './bridge';
 import { input, interactionSettings, pointAt, startDrag, swing } from './interaction';
 import { ContactSheet } from '../ui/ContactSheet';
+import { TimelinePanel, TimelineToggle } from '../ui/Timeline';
+import { usePlayhead } from '../state/playhead';
+import { TimelineClock } from './TimelineClock';
 import { ArrowsClockwiseIcon, ArrowsOutCardinalIcon, EyeIcon, FrameCornersIcon, GridNineIcon, HandPointingIcon, PushPinIcon } from '@phosphor-icons/react';
 import { Button, ButtonGroup, CanvasDotPattern } from '../toolcraft/ui';
 import styles from './Viewport.module.css';
@@ -54,6 +57,12 @@ export function Viewport() {
   const interactive = bool(interact, 'enabled');
   const previewing = useInteractPreview((s) => s.on);
   const setPreviewing = useInteractPreview((s) => s.setOn);
+  const timelineOpen = usePlayhead((s) => s.open);
+  const playing = usePlayhead((s) => s.open && s.playing);
+  // The timeline and Interact both take the camera: starting Interact closes the timeline.
+  useEffect(() => {
+    if (previewing) usePlayhead.getState().setOpen(false);
+  }, [previewing]);
   // Move logo ends when the logo is turned off.
   useEffect(() => {
     if (!logoOn) setEditing(false);
@@ -183,11 +192,13 @@ export function Viewport() {
   }, []);
 
   const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[str(view, 'quality', 'balanced')] ?? 1.5);
-  const loop = bool(view, 'turntable') || grainAnimated || moving ? 'always' : 'demand';
+  const loop = bool(view, 'turntable') || grainAnimated || moving || playing ? 'always' : 'demand';
   const tryIt = interactionSettings(interact);
   const hint = editing
     ? 'Arrows move the logo · Rings turn it · Esc to finish'
-    : previewing
+    : timelineOpen
+      ? 'Space plays · ←→ a frame · Shift ←→ a key · C keys the camera'
+      : previewing
       ? [
           tryIt.area === 'scene' ? 'Move the pointer over the scene' : 'Move the pointer around the stage',
           tryIt.drag ? 'Drag to turn it' : null,
@@ -320,6 +331,7 @@ export function Viewport() {
           >
             <RenderBudget baseDpr={dpr} transmission={TRANSMISSION_SCALE[str(view, 'quality', 'balanced')] ?? 0.75} watching={loop === 'always'} />
             <Capture />
+            <TimelineClock />
             <CameraRig />
             <SceneStack />
           </Canvas>
@@ -334,6 +346,7 @@ export function Viewport() {
       </div>
 
       <div className={styles.caption}>
+        <TimelineToggle />
         <span className={styles.counter}>
           SEED <b>{String(seed).padStart(6, '0')}</b>
         </span>
@@ -341,7 +354,7 @@ export function Viewport() {
         <span>{str(view, 'aspect', '16:9')}</span>
         <span className={styles.hint}>{hint}</span>
       </div>
-      <ContactSheet />
+      {timelineOpen ? <TimelinePanel /> : <ContactSheet />}
     </section>
   );
 }

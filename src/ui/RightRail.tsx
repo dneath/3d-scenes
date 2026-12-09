@@ -69,7 +69,7 @@ export function RightRail({ className }: { className?: string }) {
 function Params({ section, skip }: { section: SectionKey; skip?: string[] }) {
   const values = useStore((s) => s.doc[section]);
   const setParam = useStore((s) => s.setParam);
-  return <ParamList defs={SECTION_DEFS[section]} values={values} skip={skip} onChange={(k: string, v: ParamValue) => setParam(section, k, v)} />;
+  return <ParamList defs={SECTION_DEFS[section]} values={values} skip={skip} section={section} onChange={(k: string, v: ParamValue) => setParam(section, k, v)} />;
 }
 
 const reset = (k: SectionKey) => () => useStore.getState().resetSection(k);

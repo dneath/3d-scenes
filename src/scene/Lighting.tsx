@@ -18,6 +18,21 @@ import { useThree } from '@react-three/fiber';
 import { useDoc } from '../state/store';
 import { bool, num, str } from '../state/params';
 import { bridge, useSceneInfo } from './bridge';
+import { drive, registerTimeline } from './timelineDrive';
+import { sampleTrack, type Timeline } from '../state/timeline';
+
+const DEG = Math.PI / 180;
+const LIGHT_R = 22;
+
+/** Key and rim light positions for a key angle around the model and a height. */
+function lightPositions(azDeg: number, elDeg: number) {
+  const az = azDeg * DEG;
+  const el = elDeg * DEG;
+  const R = LIGHT_R;
+  const key: [number, number, number] = [Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, Math.cos(az) * Math.cos(el) * R];
+  const rim: [number, number, number] = [-Math.sin(az) * R * 0.7, R * 0.45, -Math.cos(az) * R * 0.9 - 6];
+  return { key, rim };
+}
 
 type Former = {
   form: 'rect' | 'circle';
@@ -156,11 +171,7 @@ export function Lighting() {
   const key = useRef<DirectionalLight>(null);
   const rim = useRef<DirectionalLight>(null);
 
-  const az = (num(lighting, 'keyAzimuth', -40) * Math.PI) / 180;
-  const el = (num(lighting, 'keyElevation', 45) * Math.PI) / 180;
-  const R = 22;
-  const keyPos: [number, number, number] = [Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, Math.cos(az) * Math.cos(el) * R];
-  const rimPos: [number, number, number] = [-Math.sin(az) * R * 0.7, R * 0.45, -Math.cos(az) * R * 0.9 - 6];
+  const { key: keyPos, rim: rimPos } = lightPositions(num(lighting, 'keyAzimuth', -40), num(lighting, 'keyElevation', 45));
   const shadows = bool(lighting, 'shadows');
   const soft = num(lighting, 'shadowSoftness', 0.5);
 
@@ -191,6 +202,21 @@ export function Lighting() {
     light.shadow.needsUpdate = true;
     invalidate();
   }, [bounds, soft, invalidate]);
+
+  // Timeline: a keyed Key around walks the key (and rim) light; a keyed Rig turn turns the reflections.
+  const pose = useRef<(tl: Timeline | null, t: number) => void>(() => {});
+  pose.current = (tl, t) => {
+    const az = (tl ? sampleTrack(tl, 'keyLight', t)?.[0] : undefined) ?? num(lighting, 'keyAzimuth', -40);
+    const p = lightPositions(az, num(lighting, 'keyElevation', 45));
+    key.current?.position.set(...p.key);
+    rim.current?.position.set(...p.rim);
+    const turn = (tl ? sampleTrack(tl, 'rigTurn', t)?.[0] : undefined) ?? num(lighting, 'envRotation', 0);
+    scene.environmentRotation.set(0, turn * DEG, 0);
+  };
+  useEffect(() => registerTimeline((tl, t) => pose.current(tl, t)), []);
+  useLayoutEffect(() => {
+    if (drive.active) pose.current(drive.timeline, drive.time);
+  });
 
   return (
     <>

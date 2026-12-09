@@ -10,6 +10,7 @@ import { zipSync, strToU8 } from 'fflate';
 import type { Doc } from '../state/doc';
 import { aspectRatio } from '../state/doc';
 import { bool, num, str } from '../state/params';
+import { keyCount } from '../state/timeline';
 import { exportGLTF, type ExportOptions } from './exporters';
 import { environmentHDR } from './envExport';
 import { describeInteraction } from './interaction';
@@ -120,7 +121,10 @@ scene.frame_start = 1
 scene.frame_end = FRAMES
 
 # The loop's last key equals its first; Cycles modifiers repeat it forever.
+# The timeline clip plays once, from frame 1 to the end of the range.
 for action in bpy.data.actions:
+    if "timeline" in action.name.lower():
+        continue
     for curve in fcurves(action):
         if not any(m.type == "CYCLES" for m in curve.modifiers):
             curve.modifiers.new("CYCLES")
@@ -173,7 +177,7 @@ print("Formscape: scene ready. Frames 1-%d at %d fps loop seamlessly. Use Cycles
 `;
 }
 
-function blenderReadme(o: { name: string; glb: string; hdr: string | null; fps: number; frames: number; duration: number; notes: string[] }) {
+function blenderReadme(o: { name: string; glb: string; hdr: string | null; fps: number; frames: number; duration: number; timeline: boolean; notes: string[] }) {
   return `${o.name}: a Formscape scene
 ${'='.repeat(o.name.length + 18)}
 
@@ -182,9 +186,16 @@ Files
             baked pattern textures, camera, lights and the motion loop.
 ${o.hdr ? `  ${o.hdr}  The studio light as an equirectangular HDR.\n` : ''}  open_in_blender.py  Sets the scene up in Blender in one step.
 
-The loop is ${o.duration.toFixed(2)} s: ${o.frames} frames at ${o.fps} fps. Moving objects are keyframed;
+${
+  o.timeline
+    ? `The timeline is ${o.duration.toFixed(2)} s: ${o.frames} frames at ${o.fps} fps, in the clip
+"Formscape timeline". The camera, model, logo and lights are keyframed; ripple
+and wobble are shape keys whose weights follow the motion loop as it plays.
+If the file also holds "Formscape loop", that clip is one seamless loop.`
+    : `The loop is ${o.duration.toFixed(2)} s: ${o.frames} frames at ${o.fps} fps. Moving objects are keyframed;
 ripple and wobble are shape keys whose weights hand over around the loop.
-The last key repeats the first, so it loops without a seam.
+The last key repeats the first, so it loops without a seam.`
+}
 
 Blender (4.2+)
   Scripting workspace > Open > open_in_blender.py > Run Script.
@@ -213,7 +224,9 @@ export async function blenderKit(doc: Doc, opts: ExportOptions, base: string, fp
   const glb = `${base}.glb`;
   const hdrBytes = environmentHDR(1024, num(doc.lighting, 'envRotation', 0));
   const hdr = hdrBytes ? `${base}-studio.hdr` : null;
-  const duration = opts.loop?.duration ?? num(doc.motion, 'duration', 12);
+  // The timeline sets the range when it is in the file; otherwise one motion loop does.
+  const timeline = !!opts.timeline && keyCount(doc.timeline) > 0;
+  const duration = timeline ? doc.timeline.duration : (opts.loop?.duration ?? num(doc.motion, 'duration', 12));
   const frames = Math.max(1, Math.round(duration * fps));
   const aspect = aspectRatio(str(doc.view, 'aspect', '16:9'));
   const width = aspect >= 1 ? 1920 : Math.round((1920 * aspect) / 2) * 2;
@@ -236,7 +249,7 @@ export async function blenderKit(doc: Doc, opts: ExportOptions, base: string, fp
         name: base,
       }),
     ),
-    'README.txt': strToU8(blenderReadme({ name: base, glb, hdr, fps, frames, duration, notes })),
+    'README.txt': strToU8(blenderReadme({ name: base, glb, hdr, fps, frames, duration, timeline, notes })),
   };
   if (hdrBytes && hdr) files[hdr] = hdrBytes;
   return { blob: new Blob([zipSync(files, { level: 6 }) as BlobPart], { type: 'application/zip' }), notes };
@@ -277,8 +290,9 @@ function webReadme(o: { name: string; tag: string; aspect: string; sizeKB: numbe
 The scene exactly as you made it, live on any website. \`<formscape-scene>\` runs
 Formscape's own renderer (the same materials, light, backdrop, glow, depth of
 field, grade, grain and logo) and rebuilds the scene from \`scene.json\`, so the
-page shows what the editor showed. The loop plays seamlessly, and the scene
-answers visitors the way you set it in Formscape (Lens → Interaction).
+page shows what the editor showed. The loop plays seamlessly (a timeline, if
+the scene has one, plays on repeat with it), and the scene answers visitors the
+way you set it in Formscape (Lens → Interaction).
 
 ## How it answers visitors
 
@@ -341,7 +355,7 @@ ${o.tag
 | --- | --- | --- |
 | \`src\` | scene.json | Scene to load (or put the JSON in a \`<script type="application/json">\` inside the element) |
 | \`poster\` | none | Image shown until the first frame is ready |
-| \`paused\` | off | Holds the loop on its first frame |
+| \`paused\` | off | Holds the loop and the timeline on their first frame |
 | \`interactive\` | as set | \`off\` ignores the pointer, tilt, drags and scrolling |
 | \`follow\` | as set | \`window\` measures the pointer across the whole page, \`element\` only over the scene |
 | \`parallax\` | as set | Older snippets: 0–1 sets the pointer turn (1 is 10° side to side, 6° up and down) |

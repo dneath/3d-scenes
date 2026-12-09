@@ -6,6 +6,7 @@
 type Updater = (t: number) => void;
 const updaters = new Set<Updater>();
 let held = false;
+let driven = false;
 
 export function loopPhase(seconds: number, duration: number): number {
   const d = Math.max(0.5, duration);
@@ -29,6 +30,11 @@ export function holdMotion(on: boolean) {
   held = on;
 }
 
+/** While driven, the timeline's playhead sets the loop phase (src/scene/timelineDrive.ts); exports can hold and release around it. */
+export function driveMotion(on: boolean) {
+  driven = on;
+}
+
 export function motionHeld() {
-  return held;
+  return held || driven;
 }

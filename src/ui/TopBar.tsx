@@ -94,7 +94,7 @@ export function TopBar({ className }: { className?: string }) {
           <PopoverContent align="end" className="w-80">
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
               {SHORTCUTS.map(([k, d]) => (
-                <div key={k} className="contents">
+                <div key={`${k} ${d}`} className="contents">
                   <dt>
                     <kbd className="rounded-sm border border-[color:color-mix(in_oklab,var(--border)_18%,transparent)] px-1.5 py-0.5 font-mono text-2xs whitespace-nowrap">{k}</kbd>
                   </dt>

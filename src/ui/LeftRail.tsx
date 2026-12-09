@@ -193,7 +193,7 @@ function ShapeSection() {
 function CompositionParams() {
   const values = useStore((s) => s.doc.composition);
   const setParam = useStore((s) => s.setParam);
-  return <ParamList defs={COMPOSITION} values={values} onChange={(k, v) => setParam('composition', k, v)} />;
+  return <ParamList defs={COMPOSITION} values={values} section="composition" onChange={(k, v) => setParam('composition', k, v)} />;
 }
 
 function ImportSection() {

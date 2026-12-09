@@ -19,6 +19,7 @@ import {
   PATTERN,
   VIEW,
 } from './sections';
+import { defaultTimeline, sanitizeTimeline, type Timeline } from './timeline';
 
 export type Vec3 = [number, number, number];
 /** `height` is the visible world height for the isometric (orthographic) camera. */
@@ -71,6 +72,8 @@ export type Doc = {
   camera: CameraPose;
   /** Your logo's SVG; null uses the sample mark. */
   logoFile: LogoFile | null;
+  /** Keyframes for the camera, the model and the lights (see src/state/timeline.ts). */
+  timeline: Timeline;
 } & Record<SectionKey, Values>;
 
 export const DEFAULT_CAMERA: CameraPose = { position: [0, 1.2, 15.5], target: [0, 0, 0] };
@@ -95,11 +98,12 @@ export function defaultDoc(): Doc {
     ],
     camera: DEFAULT_CAMERA,
     logoFile: null,
+    timeline: defaultTimeline(),
     ...sections,
   };
 }
 
-export type DeepPartialDoc = Partial<Omit<Doc, 'shape'>> & { shape?: Partial<Record<GeneratorId, Values>> };
+export type DeepPartialDoc = Partial<Omit<Doc, 'shape' | 'timeline'>> & { shape?: Partial<Record<GeneratorId, Values>>; timeline?: unknown };
 
 /** Merge a partial doc (a Look, a saved file, older autosave) over a base, ignoring unknown keys. */
 export function mergeDoc(base: Doc, patch: DeepPartialDoc | null | undefined): Doc {
@@ -135,6 +139,7 @@ export function mergeDoc(base: Doc, patch: DeepPartialDoc | null | undefined): D
     /<svg[\s>]/i.test(patch.logoFile.text)
   )
     out.logoFile = { name: patch.logoFile.name.slice(0, 120), text: patch.logoFile.text };
+  if (patch.timeline !== undefined) out.timeline = sanitizeTimeline(patch.timeline, base.timeline);
   for (const k of Object.keys(SECTION_DEFS) as SectionKey[]) {
     const p = patch[k];
     if (p && typeof p === 'object') out[k] = { ...base[k], ...clean(base[k], p) };
